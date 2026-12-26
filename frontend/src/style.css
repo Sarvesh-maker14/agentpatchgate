@@ -12,6 +12,8 @@
   --color-border: var(--line);
   --color-brand: var(--accent);
   --color-ring: var(--accent);
+  --color-on-brand: var(--bg);
+  --color-primary-foreground: var(--green);
   --color-card: var(--panel);
   --color-popover: var(--raised);
   --color-popover-foreground: var(--text);
@@ -71,7 +73,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 svg { flex-shrink: 0 }
 header { background: var(--panel); border-bottom: 1px solid var(--line) }
 .header-inner, main { width: min(1380px, 93%); margin: auto }
-.header-inner, .actions, .inline, .brand, .section-title, .heading, .repo, .metric-label, .stage, .change, .candidate-select, .repo-row, .terminal button, h3, .eyebrow { display: flex; align-items: center; gap: 9px }
+.header-inner, .actions, .inline, .brand, .section-title, .heading, .repo, .metric-label, .change, .candidate-select, .repo-row, .terminal button, h3, .eyebrow { display: flex; align-items: center; gap: 9px }
 .header-inner { min-height: 72px; gap: 32px }
 .brand { font-size: 18px; font-weight: 680; letter-spacing: -.65px; white-space: nowrap }
 .brand span { color: var(--accent); display: grid; place-items: center }
@@ -144,7 +146,12 @@ td small { display: block; margin-top: 4px }
 .side .verdict { font-size: 13px }
 .side a, .advisory a, .candidate-select button { display: inline-flex; gap: 6px; align-items: center; color: var(--accent); font-size: 13px }
 .side a { margin-top: 14px }
-.stage { padding: 8px 0; color: var(--muted); font-size: 13px }
+.steps-panel { padding: 20px 24px; margin-bottom: 16px }
+.steps-panel.latest { margin: 22px 0 0 }
+.steps-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 18px; font-size: 13px }
+.steps-head .status { margin-left: auto }
+.run-steps > p { text-align: center; font-size: 13px; margin-top: 10px; overflow-wrap: anywhere }
+.run-steps ol span { font-size: 13px }
 .visited { color: var(--text) }
 .visited svg { color: var(--green) }
 .candidate-select { margin-bottom: 12px }
@@ -237,7 +244,6 @@ dialog p { font-size: 13px }
   .workspace .side:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
   .workspace .side:first-child h3 { width: 100%; margin: 0 }
   .workspace .side:first-child small, .workspace .side:first-child a { margin: 0 }
-  .stage { font-size: 12px; padding: 0 }
   .center, .side { padding: 14px }
   .center table td, .center table th { white-space: normal; padding: 9px 6px }
   .center [data-slot="tabs-tab"] { font-size: 12px; padding-inline: 7px }

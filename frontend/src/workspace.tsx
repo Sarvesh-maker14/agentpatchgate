@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Background, Controls, ReactFlow, type Edge, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { Activity, ArrowRight, Check, ChevronDown, Circle, ExternalLink, GitBranch, LoaderCircle, ShieldCheck, Terminal, X } from 'lucide-react'
+import { Activity, ArrowRight, Check, ChevronDown, ExternalLink, GitBranch, ShieldCheck, Terminal, X } from 'lucide-react'
 import { TabsRoot, TabsList, TabsTab, TabsIndicator, TabsPanel } from './components/tabs'
 import { Button } from './components/button'
+import { RunSteps } from './steps'
 import { api, alias, date, label, repoLabel, type Candidate, type CheckResult, type Evidence, type Finding, type Run, type Scan } from './types'
 
 const PatchBars = lazy(() => import('./charts').then(m => ({ default: m.PatchBars })))
@@ -152,14 +153,13 @@ export function Workspace({ run, index, select, investigate, compare }: {
   run: Run; index: number; select: (i: number) => void; investigate: (f: Finding) => void; compare: () => void
 }) {
   const candidate = run.candidates[index]
-  const stages = ['Discovery', 'Baseline', 'Remediation', 'Verification', 'Evaluation']
-  const last = run.events.at(-1)
   const scan = candidate?.scan || run.baseline.scan
   const [showAll, setShowAll] = useState(false)
   const advisories = run.baseline.scan?.findings || []
   const unversioned = run.baseline.scan?.files?.reduce((sum, f) => sum + f.unversioned, 0) || 0
   const graph = scan && scan.dependencies.length <= 600 && scan.dependencies.some(d => d.direct)
   return <>
+    <section className="panel steps-panel" aria-label="Progress"><RunSteps run={run} /></section>
     <div className="workspace">
       <aside className="panel side">
         <h3>Repository</h3><div className="inline repo"><GitBranch size={16} />{repoLabel(run)}</div>
@@ -167,13 +167,6 @@ export function Workspace({ run, index, select, investigate, compare }: {
         {run.baseline.commit && <small className="mono" title={run.baseline.commit}>{run.baseline.commit.slice(0, 18)}</small>}
         {run.request.pr && <a target="_blank" rel="noreferrer" href={'https://github.com/' + run.request.repo + '/pull/' + run.request.pr}>PR #{run.request.pr} <ExternalLink size={13} /></a>}
         {run.selected && <a href={run.selected.url} target="_blank" rel="noreferrer">{alias(run.selected)} <ExternalLink size={13} /></a>}
-        <h3>Execution stages</h3>
-        {stages.map(stage => {
-          const visited = run.events.some(e => e.stage === stage)
-          const active = stage === last?.stage && run.status === 'running'
-          return <div className={'stage ' + (visited ? 'visited' : '')} key={stage}>
-            {active ? <LoaderCircle className="animate-spin" size={16} /> : visited ? <Check size={16} /> : <Circle size={14} />}{stage}</div>
-        })}
         {run.baseline.checkpoint && <small>Checkpoint · {run.baseline.checkpoint}</small>}
       </aside>
       <div className="panel center">

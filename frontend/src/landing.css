@@ -22,22 +22,14 @@ html { scroll-behavior: smooth }
 /* The scan effect copies this area onto a canvas, so it needs a solid background and room for descenders. */
 .hero-scan { margin: -8px 0 }
 .hero-scan h1 { background: var(--bg); padding-block: 8px }
-.gate-art { width: 100%; align-self: end; display: block }
-.gate-art .lane { stroke: var(--line); stroke-width: 1.5 }
-.gate-art .settled { fill: var(--green) }
-.gate-art .traveller { fill: var(--accent); animation: pass 6.5s linear infinite }
-@keyframes pass {
-  0% { y: -40px; fill: var(--accent) }
-  50% { y: 258px; fill: var(--accent) }
-  56% { y: 296px; fill: var(--green) }
-  88% { opacity: 1 }
-  92%, 100% { y: var(--end); fill: var(--green); opacity: 0 }
-}
-.gate-art .held { fill: var(--red) }
-.gate-art .gate-line { fill: var(--text) }
-.gate-art .tag { fill: var(--panel); stroke: var(--red) }
-.gate-art .tag-title { fill: var(--red); font-size: 12.5px; font-weight: 600 }
-.gate-art .tag-text { fill: var(--text); font-family: var(--mono); font-size: 11.5px }
+.tour { width: 100%; max-width: 500px; justify-self: center; padding-block: 24px 36px }
+.tour-layers { zoom: 1.2; min-height: 0; height: 420px; padding-top: 28px; margin-inline: auto; --line: color-mix(in srgb, var(--muted) 38%, transparent) }
+:root[data-theme="dark"] .tour-layers { --panel: var(--raised) }
+.tour .layer { display: grid; gap: 3px; font-size: 11px }
+.tour .layer strong { font-size: 17px; font-weight: 650; letter-spacing: -.02em }
+.tour .layer.red strong { color: var(--red) }
+.landing .tour section p { margin: 0 auto; font-size: 15px; text-align: center; text-wrap: balance; min-height: 3.3em }
+.tour ol span { font-size: 13px }
 
 .landing .problem { background: var(--panel); border-block: 1px solid var(--line) }
 .landing .problem .wrap { display: grid; grid-template-columns: 1.25fr 1fr; gap: 72px; padding-block: 76px }
@@ -128,7 +120,7 @@ html { scroll-behavior: smooth }
 
 @media (max-width: 1000px) {
   .landing .intro { grid-template-columns: 1fr; gap: 28px; padding-top: 48px }
-  .gate-art { max-width: 520px; margin-inline: auto }
+  .tour { padding-top: 0 }
   .landing .problem .wrap { grid-template-columns: 1fr; gap: 20px; padding-block: 56px }
   .landing .how { padding: 100px 0 60px }
   .step { grid-template-columns: 1fr; padding-block: 0 36px }
@@ -143,6 +135,7 @@ html { scroll-behavior: smooth }
   .landing .bar-link { display: none }
   .landing .bar-actions { gap: 0 }
   .landing .brand { font-size: 16px }
+  .tour-layers { zoom: 1 }
   .landing .intro p { font-size: 17px }
   .step-bar ol { justify-content: flex-start }
   .step-visual { margin-inline: -5.5%; padding: 28px 5.5% 14px }

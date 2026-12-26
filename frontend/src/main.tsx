@@ -6,6 +6,7 @@ import { Button } from './components/button'
 import { api, alias, date, repoLabel, type Run, type Page, type Finding } from './types'
 import { Workspace, Comparison, Governance } from './workspace'
 import { Chat } from './chat'
+import { RunSteps } from './steps'
 import './style.css'
 
 const nav = { Overview: LayoutGrid, Chat: MessageSquare, Investigations: Activity, Comparison: GitCompareArrows, Governance: ShieldCheck }
@@ -65,6 +66,10 @@ function Overview({ runs, open, demo, policy }: { runs: Run[]; open: (r: Run) =>
           <Button onClick={policy}>View policy <ArrowRight size={15} /></Button></div>
       </div>
     </section>
+    {runs[0] && <section className="panel steps-panel latest" aria-label="Latest investigation">
+      <div className="steps-head"><h2>{runs[0].status === 'running' ? 'Running now' : 'Latest investigation'}</h2><span className="muted">{repoLabel(runs[0])} · {date(runs[0].started)}</span>
+        <Status run={runs[0]} /><Button onClick={() => open(runs[0])}>Open <ArrowRight size={15} /></Button></div>
+      <RunSteps run={runs[0]} /></section>}
     <div className="metrics panel">{metrics.map(({ name, value, icon: Icon, color }) => <div key={name}>
       <div className="metric-label"><Icon className={color} size={17} />{name}</div><strong>{value}</strong>
     </div>)}</div>

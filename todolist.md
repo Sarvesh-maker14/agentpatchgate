@@ -26,6 +26,7 @@ The approach and background are in [plan.md](plan.md).
 - [x] Add secret, settings and Python code checks to repository scans, for information only
 - [x] Add new SmoothUI components to the landing page, with sections for the four checks and Chat
 - [x] Add SmoothUI charts to Overview, patch evidence and Checks
+- [x] Show run progress with a stepper, and replace the landing page graphic with a step stack
 
 ## Owner, before the deadline in docs/hackmas.md
 

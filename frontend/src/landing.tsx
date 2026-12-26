@@ -1,11 +1,13 @@
 /// <reference types="vite/client" />
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from 'motion/react'
 import { ArrowDown, ArrowRight, Check, Code2, Container, FileCheck2, FileCode2, FlaskConical, GitMerge, KeyRound, Lock, Moon, PackageCheck, ScanSearch, Scale, ShieldCheck, Sun, X } from 'lucide-react'
 import { Button } from './components/button'
 import AIDiff, { type AIDiffLine } from './components/smoothui/ai-diff'
 import AIMessage from './components/smoothui/ai-message'
+import AnimatedStepper from './components/smoothui/animated-stepper'
+import StepLayers from './components/smoothui/step-layers'
 import GlowHover from './components/smoothui/glow-hover-card'
 import MarkerSwipe from './components/smoothui/marker-swipe'
 import TypeScanner from './components/smoothui/type-scanner'
@@ -21,34 +23,30 @@ function Primary() {
   return codeUrl ? <a className="button primary" href={codeUrl}><Code2 size={16} />View the code</a> : null
 }
 
-/* Each lane carries updates down to the gate. Approved ones settle below it, one is held above. */
-const lanes = Array.from({ length: 13 }, (_, i) => ({ x: 16 + i * 43, settled: [2, 4, 3, 5, 3, 6, 4, 0, 5, 3, 4, 2, 3][i], wide: [1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1][i] }))
-const held = 7
-const gate = 292
+/* The four steps with results from the bundled demo. They play through once, then wait for a click. */
+const tour = [
+  { label: 'Scan', icon: ScanSearch, result: '4 vulnerabilities', detail: 'lodash 4.17.20', text: 'Finds 4 known vulnerabilities in lodash 4.17.20.' },
+  { label: 'Patch', icon: FlaskConical, result: '0 left', detail: 'Build and tests pass', text: 'Upgrades to 4.18.1. None are left, and the build and tests pass.' },
+  { label: 'Permissions', icon: KeyRound, result: '1 changed', detail: 'Can now merge code', text: 'The assistant can now merge pull requests. Your policy says no.' },
+  { label: 'Decide', icon: Scale, result: 'REJECT', detail: 'Policy broken', text: 'This patch is rejected. One that keeps the permissions is approved.' }
+]
+const layers = tour.map(({ label, icon: Icon, result, detail }) => ({ id: label, label, mark: <Icon aria-hidden />,
+  content: <div className={'layer' + (result === 'REJECT' ? ' red' : '')}><strong>{result}</strong><span>{detail}</span></div> }))
+const tourSteps = tour.map(({ label, icon: Icon, text }) => ({ label, icon: <Icon size={15} aria-hidden />, content: <p>{text}</p> }))
 
-function GateArt() {
+function Tour() {
   const reduce = useReducedMotion()
-  return <svg className="gate-art" viewBox="0 0 560 520" role="img" aria-label="Dependency updates fall towards a gate. Most pass and turn green. One that changes a permission is stopped in red.">
-    {lanes.map(({ x, settled, wide }, i) => {
-      const width = wide ? 26 : 14
-      const blocked = i === held
-      return <g key={x}>
-        <line x1={x} x2={x} y1={(i * 53) % 110} y2={520} className="lane" />
-        {Array.from({ length: settled }, (_, n) => <rect key={n} className="settled" style={{ opacity: 1 - n * .13 }}
-          x={x - (n % 2 ? 7 : 13)} y={488 - n * 32} width={n % 2 ? 14 : 26} height={32} />)}
-        {blocked
-          ? <motion.rect x={x - 13} width={26} height={32} className="held" initial={reduce ? false : { y: -40 }} animate={{ y: gate - 34 }} transition={{ duration: 1.5, ease: 'easeIn', delay: .3 }} />
-          : <rect x={x - width / 2} y={70 + (i * 67) % 150} width={width} height={32} className="traveller"
-            style={{ '--end': 488 - settled * 32 + 'px', animationDelay: -((i * 1.7) % 6.5) + 's' } as CSSProperties} />}
-      </g>
-    })}
-    <rect x="0" y={gate - 2} width="560" height="4" className="gate-line" />
-    <motion.g initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: reduce ? 0 : 1.8 }}>
-      <rect x="118" y="196" width="190" height="44" rx="8" className="tag" />
-      <text x="132" y="214" className="tag-title">Permission changed</text>
-      <text x="132" y="230" className="tag-text">merge_pull_request</text>
-    </motion.g>
-  </svg>
+  const [step, setStep] = useState(0)
+  const [touched, setTouched] = useState(false)
+  useEffect(() => {
+    if (reduce || touched || step === tour.length - 1) return
+    const timer = setTimeout(() => setStep(step + 1), 2600)
+    return () => clearTimeout(timer)
+  }, [reduce, touched, step])
+  return <div className="tour" onFocus={() => setTouched(true)}>
+    <StepLayers className="tour-layers" steps={layers} activeIndex={step} />
+    <AnimatedStepper allowClickNavigation steps={tourSteps} currentStep={step} onStepChange={i => { setTouched(true); setStep(i) }} />
+  </div>
 }
 
 function Word({ children, progress, range }: { children: string; progress: MotionValue<number>; range: [number, number] }) {
@@ -237,7 +235,7 @@ function Landing() {
         <div><TypeScanner className="hero-scan"><h1><span>Patch the vulnerability.</span> <span>Keep the permissions.</span></h1></TypeScanner>
           <p>AgentPatchGate tests security updates for your codebase.</p>
           <div className="cta"><Primary /><a className="button" href="#how-it-works">See how it works <ArrowDown size={16} /></a></div></div>
-        <GateArt />
+        <Tour />
       </section>
       <section className="problem"><div className="wrap">
         <h2>A security patch can pass every test and still give your assistant <MarkerSwipe>new powers</MarkerSwipe>.</h2>
