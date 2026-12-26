@@ -144,7 +144,21 @@ class SpriteRunner:
         self.work = "/home/sprite/workspace"
 
     async def provision(self, repo: str):
-        await self.api.operation("sprites", {"name": self.name})
+        for attempt in range(13):
+            try:
+                await self.api.operation("sprites", {"name": self.name})
+                break
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code != 402:
+                    raise
+                # A deleted Sprite counts towards the plan limit for a few seconds.
+                if attempt < 12:
+                    if not attempt:
+                        self.log("Fly.io has no free Sprite yet. Retrying for up to a minute")
+                    await asyncio.sleep(5)
+                    continue
+                raise EvidenceUnavailable("Fly.io refused another Sprite (HTTP 402). Wait for other Sprites to stop, "
+                                          "or check the plan limit and credit in the Fly.io dashboard") from exc
         metadata = await self.api.client.get(f"sprites/{self.name}")
         metadata.raise_for_status()
         if metadata.json().get("backend") != "sprites_2":

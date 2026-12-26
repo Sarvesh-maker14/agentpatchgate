@@ -40,6 +40,10 @@ def inventory(manifest: dict, lock: dict) -> list[dict]:
     return packages
 
 
+def find_scanner() -> str | None:
+    return shutil.which("osv-scanner", path=str(Path(sys.executable).parent)) or shutil.which("osv-scanner")
+
+
 def finding(package: dict, advisory: dict) -> dict:
     identifier = advisory["id"]
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", identifier):
@@ -76,7 +80,7 @@ async def query_osv(packages: list[dict]) -> list[dict]:
 
 async def scan(manifest: dict, lock: dict, log: Log) -> dict:
     packages = inventory(manifest, lock)
-    scanner = shutil.which("osv-scanner", path=str(Path(sys.executable).parent)) or shutil.which("osv-scanner")
+    scanner = find_scanner()
     if scanner:
         log(f"OSV-Scanner • {len(packages)} npm packages")
         with tempfile.TemporaryDirectory() as temp:

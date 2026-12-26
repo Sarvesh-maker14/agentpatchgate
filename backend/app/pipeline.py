@@ -1,3 +1,4 @@
+import asyncio
 import difflib
 import hashlib
 import json
@@ -10,6 +11,7 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .discover import PATTERNS, discover
 from .governance import Policy, fingerprint, permission_diff, probe
 from .runners import EvidenceUnavailable, LocalRunner, SpriteRunner, SpritesAPI, must
 from .scanner import scan, upgrade
@@ -19,6 +21,8 @@ DEMO = ROOT / "demo-app"
 DEFAULT_POLICY = ROOT / "policies" / "repository-assistant.yml"
 REPO = r"^[a-zA-Z0-9_-]{1,39}/[a-zA-Z0-9_.-]{1,100}$"
 SHA = re.compile("[a-f0-9]{40}")
+# Small Fly.io plans refuse more than a few running Sprites, and the control Sprite counts too.
+WORKERS = asyncio.Semaphore(2)
 
 
 class Request(BaseModel):
@@ -103,24 +107,52 @@ def compare(before: dict, after: dict):
                          if old_versions.get(path) != new_versions.get(path)])
 
 
-async def github(api: SpritesAPI, repo: str, pr: int | None) -> dict:
+async def public_metadata(repo: str) -> dict:
+    """Look up a public repository without credentials."""
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.get(f"https://api.github.com/repos/{repo}", headers={"User-Agent": "AgentPatchGate"})
+    if response.status_code in (301, 302, 307, 308):
+        raise EvidenceUnavailable("This repository was renamed or moved. Enter its current owner/repository")
+    if response.status_code == 404:
+        raise EvidenceUnavailable("Repository not found, or it is private")
+    if response.status_code in (403, 429):
+        raise EvidenceUnavailable("GitHub is limiting public lookups. Try again within an hour")
+    response.raise_for_status()
+    data = response.json()
+    if data.get("private") is not False:
+        raise EvidenceUnavailable("Only public repositories can be scanned")
+    return {"repo": data["full_name"], "branch": data["default_branch"], "via": "public API"}
+
+
+async def github(api: SpritesAPI, repo: str, pr: int | None, public: bool = False) -> dict:
     control = os.getenv("SPRITES_CONNECTOR_SPRITE", "")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}", control) or not re.fullmatch(REPO, repo):
         raise EvidenceUnavailable("Configure the GitHub connector control Sprite and repository")
     path = f"/repos/{repo}" + (f"/pulls/{pr}" if pr else "")
-    script = """import json,subprocess,sys,urllib.request
+    script = """import json,subprocess,sys,urllib.error,urllib.request
 info=json.loads(subprocess.check_output(['sprite-env','connectors','find','github']))
 assert info['match']=='connected'
 url=info['connector']['gateway_base_url'].rstrip('/')+sys.argv[1]
-with urllib.request.urlopen(url,timeout=20) as response:
-    data=json.load(response)
-if 'base' in data:
+try:
+    with urllib.request.urlopen(url,timeout=20) as response:
+        data=json.load(response)
+except urllib.error.HTTPError as error:
+    data={'denied':error.code}
+if 'denied' in data:
+    print(json.dumps(data))
+elif 'base' in data:
     print(json.dumps({'base':data['base']['sha'],'head':data['head']['sha'],'repo':data['base']['repo']['full_name']}))
 else:
     print(json.dumps({'repo':data['full_name'],'branch':data['default_branch']}))
 """
     result = await api.execute(control, ["python3", "-c", script, path], timeout=45)
     metadata = json.loads(await must(result))
+    if "denied" in metadata:
+        if public and metadata["denied"] in (403, 404):
+            metadata = await public_metadata(repo)
+        else:
+            raise EvidenceUnavailable(f"The GitHub connector refused {path} (HTTP {metadata['denied']}). "
+                                      "Allow this path on the connector to test upgrades or pull requests")
     if metadata["repo"].lower() != repo.lower() or pr and not all(SHA.fullmatch(metadata[k]) for k in ("base", "head")):
         raise EvidenceUnavailable("GitHub connector returned an unexpected repository or revision")
     return metadata
@@ -187,7 +219,12 @@ class Investigation:
         await must(await self.command("git", "init", "-q"))
         await must(await self.command("git", "remote", "add", "origin", f"https://github.com/{repo}.git"))
         ref = self.report["github"].get("base") or self.request.commit or "HEAD"
-        await must(await self.command("git", "fetch", "--depth=1", "origin", ref))
+        if self.request.scan_only:
+            # Download only dependency files, whatever the size of the repository.
+            await must(await self.command("git", "fetch", "--depth=1", "--filter=blob:none", "origin", ref))
+            await must(await self.runner.run(["git", "sparse-checkout", "set", "--no-cone", *PATTERNS], visible=False))
+        else:
+            await must(await self.command("git", "fetch", "--depth=1", "origin", ref))
         await must(await self.command("git", "checkout", "--detach", "FETCH_HEAD"))
         commit = (await must(await self.command("git", "rev-parse", "HEAD"))).strip()
         if not SHA.fullmatch(commit) or ref != "HEAD" and commit != ref:
@@ -235,6 +272,7 @@ class Investigation:
 
     async def run(self):
         api = None
+        holding = False
         try:
             if self.request.mode == "sprite":
                 token = os.environ.get("SPRITES_TOKEN")
@@ -243,9 +281,15 @@ class Investigation:
                 api = SpritesAPI(token)
                 repo = os.environ.get("SPRITES_DEMO_REPO", "") if self.demo else self.request.repo
                 self.log("Reading GitHub metadata via the control Sprite connector")
-                self.report["github"] = await github(api, repo, self.request.pr)
+                self.report["github"] = await github(api, repo, self.request.pr, self.request.scan_only and not self.demo)
+                if self.report["github"].get("via"):
+                    self.log("Connector access is limited to other repositories. Used GitHub's public API without credentials")
                 name = "apg-" + self.report["id"]
                 self.report["worker"] = name
+                if WORKERS.locked():
+                    self.log("Waiting for another Sprite run to finish")
+                await WORKERS.acquire()
+                holding = True
                 self.log(f"Provisioning {name}")
                 self.runner = SpriteRunner(api, name, self.log)
                 await self.runner.provision(self.request.repo)
@@ -258,6 +302,8 @@ class Investigation:
                     await self.runner.close()
                     self.log("Temporary workspace removed")
             finally:
+                if holding:
+                    WORKERS.release()
                 if api:
                     await api.client.aclose()
 
@@ -265,6 +311,9 @@ class Investigation:
         baseline = self.report["baseline"]
         baseline["commit"] = await self.source()
         self.log(f"Source {baseline['commit']}")
+        if self.request.scan_only and not self.demo:
+            baseline["scan"] = await discover(self.runner, self.log)
+            return
         try:
             original = await self.snapshot()
         except (EvidenceUnavailable, FileNotFoundError) as exc:

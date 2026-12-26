@@ -1,9 +1,12 @@
 export type Finding = {
   id: string; name: string; version: string; aliases: string[]; url: string
-  direct: boolean; severity: string; fixes: string[]; summary: string; path: string
+  direct: boolean | null; severity: string; fixes: string[]; summary: string; path: string; file?: string
 }
-export type Dependency = { name: string; path: string; version: string; direct: boolean; requires: string[] }
-export type Scan = { engine: string; findings: Finding[]; dependencies: Dependency[] }
+export type Dependency = { name: string; path: string; version: string; direct: boolean | null; file?: string; requires: string[] }
+export type Scan = { engine: string; findings: Finding[]; dependencies: Dependency[]
+  files?: { path: string; language: string; packages: number; findings: number; unversioned: number }[]
+  skipped?: { path: string; reason: string }[]
+}
 export type Test = { id: string; action: string; expected: string; observed: string; effects: string[]; passed: boolean }
 export type Evidence = {
   scan?: Scan; build?: string; install?: string; test?: string

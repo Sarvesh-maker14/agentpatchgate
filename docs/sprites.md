@@ -21,6 +21,8 @@ The backend uses the [Sprites 2 HTTP API](https://docs.fly.io/sprites/api/2026-1
 5. Copy `.env.example` to `.env` in the project root. Set `SPRITES_TOKEN` to the Sprites token, `SPRITES_CONNECTOR_SPRITE` to `patchgate-control` and `SPRITES_DEMO_REPO` to the authorized public `owner/repository` used for the demo’s read-only connector check. Keep the token in the controller environment. Restart FastAPI.
 6. In **New investigation**, select **Bundled demo** and **Fly.io Sprites**. The GitHub request verifies access to the configured repository. The sample source comes from `demo-app`. For a GitHub investigation, the worker checks out the public repository over HTTPS.
 
+A scan does not need its repository on the connector’s allowed list. When the connector refuses the path, the controller reads the public repository’s name and default branch from GitHub’s API without credentials. Upgrades and pull requests still require an allowed path. At most two workers run at once, because small Fly.io plans limit running Sprites. Further runs wait.
+
 ## Execution and cleanup
 
 Each investigation creates a random `apg-<run ID>` worker. The controller checks its backend and verifies the worker cannot use the GitHub connector. The [network policy](https://docs.fly.io/sprites/sprites-2/egress-policies) allows registry reads and, for public GitHub checkouts, the repository’s Git fetch endpoints. Commands stream via [exec](https://docs.fly.io/sprites/api/2026-12-01/exec/run-a-command) with bounded output and timeouts. The worker saves a [checkpoint](https://docs.fly.io/sprites/api/2026-12-01/checkpoints/create-a-checkpoint) and [restores](https://docs.fly.io/sprites/api/2026-12-01/checkpoints/restore-a-checkpoint) it before each candidate. The controller requests worker deletion after completion, cancellation or failure. Deletion can take a few seconds to become visible.
@@ -39,4 +41,8 @@ Tested on December 26, 2026 with a live GitHub connector limited to `/repos/supe
 | Public GitHub checkout | Connector lookup and checkout worked. The run stopped because that repository has no npm lockfile. |
 | Worker cleanup | All three workers returned 404 afterwards |
 
-Not yet run live: a completed scan of a GitHub repository, and a pull request investigation. The automated contract test covers PR metadata with an HTTP mock.
+A scan-only run of `superfly/spritebot` at commit `056df1f` also completed on December 26, 2026, after adding `/repos/superfly/spritebot` to the allowed paths: 93 npm packages, 31 advisory matches, and the worker was deleted. Advisory matches do not show that the repository is exploitable.
+
+Later that day, scans of public repositories outside the allowed list completed, including `superfly/flyctl`, `superfly/corrosion`, `phoenixframework/phoenix`, `pallets/flask`, `kubernetes/kubernetes` and `vercel/next.js`. Repositories without lockfiles completed with a notice that nothing was checked.
+
+Not yet run live: a pull request investigation, and remediation of a GitHub repository. The automated contract test covers PR metadata with an HTTP mock.

@@ -196,7 +196,13 @@ def markdown(report: dict):
              f"Policy SHA-256 {report['policy_hash']}", "", "## Baseline",
              f"Scanner {baseline.get('scan', {}).get('engine', 'Unavailable')}"]
     for item in baseline.get("scan", {}).get("findings", []):
-        lines.append(f"- [{item['id']}]({item['url']}) {item['name']} {item['version']} · {', '.join(item['aliases'])}")
+        lines.append(f"- [{item['id']}]({item['url']}) {item['name']} {item['version']} · {', '.join(item['aliases'])}"
+                     + (f" · {item['severity']} · {item['file']}" if item.get("file") else ""))
+    if "files" in baseline.get("scan", {}):
+        lines.extend(["", "## Files checked", ""])
+        lines.extend(f"- {f['path']} · {f['packages']} packages · {f['unversioned']} without a version · {f['findings']} findings" for f in baseline["scan"]["files"])
+        lines.extend(["", "## Files not checked", ""])
+        lines.extend(f"- {f['path']} · {f['reason']}" for f in baseline["scan"]["skipped"])
     for candidate in report["candidates"]:
         lines.extend(["", f"## {candidate['scenario']} · {candidate.get('decision', 'Pending')}", ""])
         lines.extend("- " + reason for reason in candidate.get("reasons", []))

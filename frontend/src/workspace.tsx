@@ -70,12 +70,23 @@ function Dependencies({ scan, name }: { scan: Scan; name: string }) {
     minZoom={0.05} maxZoom={1.2} proOptions={{ hideAttribution: true }}><Background /><Controls showInteractive={false} /></ReactFlow></div>
 }
 
+function Coverage({ scan }: { scan: Scan }) {
+  return <><h3>Files checked</h3>
+    {scan.files!.length ? <div className="scroll"><table><thead><tr><th>File</th><th>Language</th><th>Packages</th><th>Findings</th></tr></thead>
+      <tbody>{scan.files!.map(f => <tr key={f.path}><td className="mono">{f.path}</td><td>{f.language}</td>
+        <td>{f.packages}{f.unversioned > 0 && ` (${f.unversioned} without a version)`}</td><td>{f.findings}</td></tr>)}</tbody></table></div>
+      : <p>No readable dependency files were found.</p>}
+    {!!scan.skipped?.length && <><h3>Files not checked</h3><div className="scroll"><table><thead><tr><th>File</th><th>Reason</th></tr></thead>
+      <tbody>{scan.skipped.map(f => <tr key={f.path}><td className="mono">{f.path}</td><td>{f.reason}</td></tr>)}</tbody></table></div></>}
+  </>
+}
+
 function Advisory({ finding, investigate }: { finding: Finding; investigate: (f: Finding) => void }) {
   return <div className="advisory">
     <div className="inline"><a href={finding.url} target="_blank" rel="noreferrer">{alias(finding)} <ExternalLink size={13} /></a>
       <small>{finding.severity}</small><span className="mono">{finding.name} {finding.version}</span></div>
     <p>{finding.summary}</p>
-    <div className="inline"><small>{finding.direct ? 'Direct' : 'Transitive'} · {finding.fixes.length ? 'Fixed in ' + finding.fixes.join(', ') : 'No published fix'}</small>
+    <div className="inline"><small>{finding.direct === null ? finding.file : finding.direct ? 'Direct' : 'Transitive'} · {finding.fixes.length ? 'Fixed in ' + finding.fixes.join(', ') : 'No published fix'}</small>
       {finding.direct && finding.fixes.length > 0 && <Button onClick={() => investigate(finding)}>Verify upgrade <ArrowRight size={14} /></Button>}</div>
   </div>
 }
@@ -111,6 +122,10 @@ export function Workspace({ run, index, select, investigate, compare }: {
   const stages = ['Discovery', 'Baseline', 'Remediation', 'Verification', 'Evaluation']
   const last = run.events.at(-1)
   const scan = candidate?.scan || run.baseline.scan
+  const [showAll, setShowAll] = useState(false)
+  const advisories = run.baseline.scan?.findings || []
+  const unversioned = run.baseline.scan?.files?.reduce((sum, f) => sum + f.unversioned, 0) || 0
+  const graph = scan && scan.dependencies.length <= 600 && scan.dependencies.some(d => d.direct)
   return <>
     <div className="workspace">
       <aside className="panel side">
@@ -139,12 +154,15 @@ export function Workspace({ run, index, select, investigate, compare }: {
           <TabsPanel value="Evidence" animated>
             {candidate && <Verification run={run} candidate={candidate} />}
             <h3>Baseline advisories {run.baseline.scan && <small>{run.baseline.scan.engine}</small>}</h3>
-            {run.baseline.scan?.findings.map(f => <Advisory key={f.id + f.path} finding={f} investigate={investigate} />)}
-            {run.baseline.scan && !run.baseline.scan.findings.length && <p>No known vulnerabilities found.</p>}
+            {!!run.baseline.scan?.skipped?.length && <p className="amber">{run.baseline.scan.skipped.length} dependency file(s) could not be checked. See Dependencies.</p>}
+            {unversioned > 0 && <p className="amber">{unversioned} package(s) have no exact version in the repository, so they could not be checked.</p>}
+            {(showAll ? advisories : advisories.slice(0, 100)).map(f => <Advisory key={f.id + f.path} finding={f} investigate={investigate} />)}
+            {!showAll && advisories.length > 100 && <Button onClick={() => setShowAll(true)}>Show all {advisories.length} findings</Button>}
+            {run.baseline.scan && !advisories.length && <p>{run.baseline.scan.files?.length === 0 ? 'Nothing was checked. This repository has no readable dependency files.' : run.baseline.scan.files ? 'No known vulnerabilities found in the files checked.' : 'No known vulnerabilities found.'}</p>}
             {!run.baseline.scan && <p>Waiting for dependency inventory.</p>}
             {candidate?.introduced?.map(f => <Advisory key={f.id + f.path} finding={f} investigate={investigate} />)}
           </TabsPanel>
-          <TabsPanel value="Dependencies" animated>{scan ? <Dependencies scan={scan} name={repoLabel(run)} /> : <p>Waiting for inventory.</p>}</TabsPanel>
+          <TabsPanel value="Dependencies" animated>{scan ? <>{scan.files && <Coverage scan={scan} />}{(graph || !scan.files) && <Dependencies scan={scan} name={repoLabel(run)} />}</> : <p>Waiting for inventory.</p>}</TabsPanel>
           <TabsPanel value="Governance" animated><Tests evidence={candidate || run.baseline} /><Permissions candidate={candidate} /></TabsPanel>
           <TabsPanel value="Patch" animated>{candidate?.diff ? <pre className="diff">{candidate.diff.split('\n').map((line, i) => <div key={i} className={line.startsWith('+') ? 'green' : line.startsWith('-') ? 'red' : ''}>{line}</div>)}</pre> : <p>Patch evidence unavailable.</p>}</TabsPanel>
         </TabsRoot>

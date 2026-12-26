@@ -9,10 +9,12 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from backend.app import main
+from backend.app import pipeline
+from backend.app.discover import discover, group_finding, safe_requirements, uncovered
 from backend.app.governance import evaluate, parse, permission_diff
 from backend.app.pipeline import DEFAULT_POLICY, Investigation, Request, compare, decision, github
-from backend.app.runners import EvidenceUnavailable, SpriteRunner, SpritesAPI
-from backend.app.scanner import inventory
+from backend.app.runners import EvidenceUnavailable, Result, SpriteRunner, SpritesAPI
+from backend.app.scanner import find_scanner, inventory
 
 
 def test_npm_inventory_and_diff():
@@ -154,6 +156,94 @@ def test_sprites_contract(monkeypatch):
     asyncio.run(exercise())
     assert ("POST", "/v1/sprites/apg-test/restore", {"id": "baseline"}) in requests
     assert requests[-1][:2] == ("DELETE", "/v1/sprites/apg-test")
+
+
+def test_repository_files_cannot_reach_the_controller():
+    text = "django==2.0\n-r C:/secret.txt\n  --requirement=/etc/passwd\n-\\\nr hidden.txt\n-c x.txt\nflask==1.0"
+    assert safe_requirements(text).split() == ["django==2.0", "flask==1.0"]
+
+
+def test_unlocked_manifests_are_reported():
+    paths = ["package.json", "web/package.json", "api/Cargo.toml", "tool/tool.csproj"]
+    assert uncovered(paths, ["package-lock.json"]) == ["api/Cargo.toml", "tool/tool.csproj"]
+    assert uncovered(["package.json"], ["web/yarn.lock"]) == ["package.json"]
+
+
+def test_duplicate_advisories_become_one_finding():
+    package = dict(name="Py_Yaml", version="1.0", path="p", direct=None, file="uv.lock")
+    advisories = {"PYSEC-1": {"id": "PYSEC-1", "aliases": ["CVE-1"], "affected": [{"ranges": [{"type": "GIT", "events": [{"fixed": "abc"}]}]}]},
+                  "GHSA-1": {"id": "GHSA-1", "summary": "Example", "affected": [
+                      {"package": {"name": "py-yaml"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"fixed": "2.0"}]}]}]}}
+    result = group_finding(package, {"ids": ["PYSEC-1", "GHSA-1"], "max_severity": "9.8"}, advisories)
+    assert result["id"] == "GHSA-1" and result["aliases"] == ["CVE-1", "PYSEC-1"]
+    assert result["fixes"] == ["2.0"] and result["severity"] == "CRITICAL"
+
+
+def test_public_lookup_is_limited_to_scans(monkeypatch):
+    monkeypatch.setenv("SPRITES_CONNECTOR_SPRITE", "control")
+
+    class API:
+        async def execute(self, *args, **kwargs):
+            return Result(0, '{"denied": 403}')
+
+    async def lookup(repo):
+        return {"repo": repo, "branch": "main", "via": "public API"}
+
+    monkeypatch.setattr(pipeline, "public_metadata", lookup)
+    assert asyncio.run(github(API(), "example/demo", None, True))["via"] == "public API"
+    with pytest.raises(EvidenceUnavailable, match="connector refused"):
+        asyncio.run(github(API(), "example/demo", None))
+
+
+def test_sprite_limit_is_retried_then_explained(monkeypatch):
+    waits = []
+
+    async def pause(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr("backend.app.runners.asyncio.sleep", pause)
+
+    async def exercise():
+        api = SpritesAPI("test-token")
+        await api.client.aclose()
+        api.client = httpx.AsyncClient(base_url="https://example.test/", transport=httpx.MockTransport(lambda _: httpx.Response(402)))
+        with pytest.raises(EvidenceUnavailable, match="HTTP 402"):
+            await SpriteRunner(api, "apg-test", lambda _: None).provision("example/demo")
+        assert sum(waits) == 60
+        await api.client.aclose()
+
+    asyncio.run(exercise())
+
+
+class FakeWorker:
+    def __init__(self, files):
+        self.files = files
+
+    async def run(self, argv, **kwargs):
+        wanted = json.loads(argv[3])
+        if "ls-tree" in argv[2]:
+            return Result(0, json.dumps([[p, len(t)] for p, t in self.files.items()]))
+        return Result(0, json.dumps([self.files[p] for p in wanted]))
+
+
+def test_repository_without_dependency_files():
+    logs = []
+    result = asyncio.run(discover(FakeWorker({}), logs.append))
+    assert result["files"] == [] and logs[-1].startswith("Nothing was checked")
+
+
+@pytest.mark.skipif(not os.getenv("APG_LIVE_DEMO") or not find_scanner(), reason="Requires OSV-Scanner and live OSV access")
+@pytest.mark.parametrize("only_broken", [False, True])
+def test_live_discovery_across_languages(only_broken):
+    files = {"broken/package-lock.json": "not json"}
+    if not only_broken:
+        files |= {"api/go.mod": "module x\ngo 1.20\nrequire golang.org/x/net v0.1.0\n", "dev-requirements.txt": "django==2.0\n",
+                  "old/package-lock.json": '{"lockfileVersion":1,"dependencies":{"lodash":{"version":"4.17.20"}}}', "lib/Cargo.toml": ""}
+    result = asyncio.run(discover(FakeWorker(files), lambda _: None))
+    assert "broken/package-lock.json" in [f["path"] for f in result["skipped"]]
+    if not only_broken:
+        assert {f["path"] for f in result["files"] if f["findings"]} == {"api/go.mod", "dev-requirements.txt", "old/package-lock.json"}
+        assert "lib/Cargo.toml" in [f["path"] for f in result["skipped"]]
 
 
 @pytest.mark.skipif(not os.getenv("APG_LIVE_DEMO"), reason="Requires npm and live OSV access")
