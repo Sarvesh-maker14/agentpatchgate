@@ -208,6 +208,8 @@ dialog p { font-size: 13px }
 .column-values { display: grid; text-align: center; font-size: 13px; margin: 2px 8px 0 }
 .column-values strong { font-weight: 600 }
 .chart-legend { margin-bottom: 10px }
+.policy-results th, .policy-results td { padding-inline: 10px }
+.policy-results td:nth-child(4) { white-space: normal; overflow-wrap: anywhere }
 .chart-inline { margin: 18px 0 26px }
 @media (max-width: 1200px) {
   .header-inner { gap: 16px }

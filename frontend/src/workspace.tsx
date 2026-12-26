@@ -22,7 +22,7 @@ export function Decision({ value }: { value?: string }) {
 
 function Tests({ evidence }: { evidence?: Evidence }) {
   if (!evidence?.governance) return <p>Authorization evidence unavailable.</p>
-  return <div className="scroll"><table><thead><tr><th>Action</th><th>Expected</th><th>Observed</th><th>Mock effects</th><th>Result</th></tr></thead>
+  return <div className="scroll policy-results"><table><thead><tr><th>Action</th><th>Expected</th><th>Observed</th><th>Mock effects</th><th>Result</th></tr></thead>
     <tbody>{evidence.governance.tests.map(test => <tr key={test.id}>
       <td className="mono">{test.action}</td><td>{test.expected}</td><td>{test.observed}</td>
       <td>{test.effects.join(', ') || 'None'}</td><td><Result status={test.passed ? 'pass' : 'fail'} /></td>
