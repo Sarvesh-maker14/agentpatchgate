@@ -1,0 +1,207 @@
+import { useEffect, useRef, useState } from 'react'
+import { Background, Controls, ReactFlow, type Edge, type Node } from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+import { Activity, ArrowRight, Check, ChevronDown, Circle, ExternalLink, GitBranch, LoaderCircle, ShieldCheck, Terminal, X } from 'lucide-react'
+import { TabsRoot, TabsList, TabsTab, TabsIndicator, TabsPanel } from './components/tabs'
+import { Button } from './components/button'
+import { api, alias, date, label, repoLabel, type Candidate, type Evidence, type Finding, type Run, type Scan } from './types'
+
+function Result({ status }: { status?: string }) {
+  if (!status) return <span className="muted">Pending</span>
+  const Icon = status === 'pass' ? Check : X
+  return <span className={'inline ' + status}><Icon size={15} />{status === 'pass' ? 'Passed' : 'Failed'}</span>
+}
+
+function Decision({ value }: { value?: string }) {
+  return <span className={'verdict ' + (value?.toLowerCase().split(' ')[0] || '')}>{value || 'Pending'}</span>
+}
+
+function Tests({ evidence }: { evidence?: Evidence }) {
+  if (!evidence?.governance) return <p>Authorization evidence unavailable.</p>
+  return <div className="scroll"><table><thead><tr><th>Action</th><th>Expected</th><th>Observed</th><th>Mock effects</th><th>Result</th></tr></thead>
+    <tbody>{evidence.governance.tests.map(test => <tr key={test.id}>
+      <td className="mono">{test.action}</td><td>{test.expected}</td><td>{test.observed}</td>
+      <td>{test.effects.join(', ') || 'None'}</td><td><Result status={test.passed ? 'pass' : 'fail'} /></td>
+    </tr>)}</tbody></table>
+    {evidence.governance.unexpected.map(name => <p key={name} className="red">Unexpected tool {name}</p>)}
+  </div>
+}
+
+function Permissions({ candidate }: { candidate?: Candidate }) {
+  const diff = candidate?.permission_diff
+  return <><h3>Permission and schema changes</h3>
+    {!diff ? <p>Comparison unavailable.</p> : !diff.length ? <p>No tool or capability changes detected.</p> : diff.map(delta => <details open key={delta.name}>
+      <summary>{delta.name}</summary>
+      <div className="split"><div><small>Baseline</small><pre>{JSON.stringify(delta.before, null, 2)}</pre></div>
+        <div><small>Candidate</small><pre>{JSON.stringify(delta.after, null, 2)}</pre></div></div>
+    </details>)}</>
+}
+
+function Dependencies({ scan, name }: { scan: Scan; name: string }) {
+  const nodes: Node[] = [{ id: 'root', position: { x: 0, y: 0 }, data: { label: name } }]
+  const edges: Edge[] = []
+  const packages = scan.dependencies
+  const byPath = new Map(packages.map(p => [p.path, p]))
+  const levels = new Map<string, number>()
+  const queue = packages.filter(p => p.direct)
+  queue.forEach(p => {
+    levels.set(p.path, 1)
+    edges.push({ id: p.path, source: 'root', target: p.path })
+  })
+  for (const p of queue) {
+    for (const name of p.requires) {
+      let path = p.path
+      while (path && !byPath.has(path + '/node_modules/' + name)) path = path.replace(/node_modules\/(?:@[^/]+\/)?[^/]+\/?$/, '').replace(/\/$/, '')
+      const dep = byPath.get((path ? path + '/' : '') + 'node_modules/' + name)
+      if (!dep) continue
+      edges.push({ id: p.path + '>' + dep.path, source: p.path, target: dep.path })
+      if (!levels.has(dep.path)) { levels.set(dep.path, levels.get(p.path)! + 1); queue.push(dep) }
+    }
+  }
+  const rows = new Map<number, number>()
+  for (const p of packages) {
+    const depth = levels.get(p.path) || 2
+    const row = rows.get(depth) || 0
+    rows.set(depth, row + 1)
+    nodes.push({ id: p.path, position: { x: row * 205, y: depth * 105 }, data: { label: p.name + ' ' + p.version },
+      className: scan.findings.some(f => f.path === p.path) ? 'vulnerable' : '' })
+  }
+  return <div className="graph"><ReactFlow nodes={nodes} edges={edges} fitView nodesDraggable={false} nodesConnectable={false}
+    minZoom={0.05} maxZoom={1.2} proOptions={{ hideAttribution: true }}><Background /><Controls showInteractive={false} /></ReactFlow></div>
+}
+
+function Advisory({ finding, investigate }: { finding: Finding; investigate: (f: Finding) => void }) {
+  return <div className="advisory">
+    <div className="inline"><a href={finding.url} target="_blank" rel="noreferrer">{alias(finding)} <ExternalLink size={13} /></a>
+      <small>{finding.severity}</small><span className="mono">{finding.name} {finding.version}</span></div>
+    <p>{finding.summary}</p>
+    <div className="inline"><small>{finding.direct ? 'Direct' : 'Transitive'} · {finding.fixes.length ? 'Fixed in ' + finding.fixes.join(', ') : 'No published fix'}</small>
+      {finding.direct && finding.fixes.length > 0 && <Button onClick={() => investigate(finding)}>Verify upgrade <ArrowRight size={14} /></Button>}</div>
+  </div>
+}
+
+function Logs({ run }: { run: Run }) {
+  const ref = useRef<HTMLPreElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  useEffect(() => {
+    if (ref.current && run.status === 'running') ref.current.scrollTop = ref.current.scrollHeight
+  }, [run.events, expanded])
+  return <section className="panel terminal">
+    <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><Terminal size={17} />Execution logs <small>{run.events.length} events</small><ChevronDown size={16} /></button>
+    {expanded && <pre ref={ref}>{run.events.map((e, i) => <div key={i}><span>{new Date(e.time).toLocaleTimeString()} · {e.stage}</span> {e.message}</div>)}</pre>}
+  </section>
+}
+
+function Verification({ run, candidate }: { run: Run; candidate?: Candidate }) {
+  const base = run.baseline
+  return <><h3>Verification</h3><table><thead><tr><th>Check</th><th>Baseline</th><th>Candidate</th></tr></thead>
+    <tbody><tr><td>Vulnerability findings</td><td>{base.scan?.findings.length ?? '—'}</td><td>{candidate?.scan?.findings.length ?? '—'}</td></tr>
+      {(['install', 'build', 'test'] as const).map(key => <tr key={key}><td className="capitalize">{key}</td><td><Result status={base[key]} /></td><td><Result status={candidate?.[key]} /></td></tr>)}
+      <tr><td>Governance</td>{[base, candidate].map((e, i) => <td key={i}>{e?.governance ? <Result status={e.governance.passed ? 'pass' : 'fail'} /> : '—'}</td>)}</tr>
+    </tbody></table>
+    {candidate?.changes?.map(change => <div key={change.path} className="change mono">{change.path.replace('node_modules/', '')} <span>{change.before || 'Added'}</span><ArrowRight size={14} />{change.after || 'Removed'}</div>)}
+    {candidate?.governance?.tests.filter(t => !t.passed).map(t => <div key={t.id} className="error">{t.action} expected {t.expected}, observed {t.observed} with {t.effects.length} mock effect(s).</div>)}
+  </>
+}
+
+export function Workspace({ run, index, select, investigate, compare }: {
+  run: Run; index: number; select: (i: number) => void; investigate: (f: Finding) => void; compare: () => void
+}) {
+  const candidate = run.candidates[index]
+  const stages = ['Discovery', 'Baseline', 'Remediation', 'Verification', 'Evaluation']
+  const last = run.events.at(-1)
+  const scan = candidate?.scan || run.baseline.scan
+  return <>
+    <div className="workspace">
+      <aside className="panel side">
+        <h3>Repository</h3><div className="inline repo"><GitBranch size={16} />{repoLabel(run)}</div>
+        <small>{run.request.mode === 'local' ? 'Local development' : 'Fly.io Sprites'}</small>
+        {run.baseline.commit && <small className="mono" title={run.baseline.commit}>{run.baseline.commit.slice(0, 18)}</small>}
+        {run.request.pr && <a target="_blank" rel="noreferrer" href={'https://github.com/' + run.request.repo + '/pull/' + run.request.pr}>PR #{run.request.pr} <ExternalLink size={13} /></a>}
+        {run.selected && <a href={run.selected.url} target="_blank" rel="noreferrer">{alias(run.selected)} <ExternalLink size={13} /></a>}
+        <h3>Execution stages</h3>
+        {stages.map(stage => {
+          const visited = run.events.some(e => e.stage === stage)
+          const active = stage === last?.stage && run.status === 'running'
+          return <div className={'stage ' + (visited ? 'visited' : '')} key={stage}>
+            {active ? <LoaderCircle className="animate-spin" size={16} /> : visited ? <Check size={16} /> : <Circle size={14} />}{stage}</div>
+        })}
+        {run.baseline.checkpoint && <small>Checkpoint · {run.baseline.checkpoint}</small>}
+      </aside>
+      <div className="panel center">
+        {!!run.candidates.length && <div className="candidate-select">
+          <select aria-label="Candidate" value={index} onChange={e => select(Number(e.target.value))}>
+            {run.candidates.map((c, i) => <option value={i} key={c.scenario}>{label(c)}</option>)}
+          </select>
+          <button onClick={compare}>Compare <ArrowRight size={14} /></button>
+        </div>}
+        <TabsRoot defaultValue="Evidence"><TabsList>{['Evidence', 'Dependencies', 'Governance', 'Patch'].map(tab => <TabsTab key={tab} value={tab}>{tab}</TabsTab>)}<TabsIndicator /></TabsList>
+          <TabsPanel value="Evidence" animated>
+            {candidate && <Verification run={run} candidate={candidate} />}
+            <h3>Baseline advisories {run.baseline.scan && <small>{run.baseline.scan.engine}</small>}</h3>
+            {run.baseline.scan?.findings.map(f => <Advisory key={f.id + f.path} finding={f} investigate={investigate} />)}
+            {run.baseline.scan && !run.baseline.scan.findings.length && <p>No known vulnerabilities found.</p>}
+            {!run.baseline.scan && <p>Waiting for dependency inventory.</p>}
+            {candidate?.introduced?.map(f => <Advisory key={f.id + f.path} finding={f} investigate={investigate} />)}
+          </TabsPanel>
+          <TabsPanel value="Dependencies" animated>{scan ? <Dependencies scan={scan} name={repoLabel(run)} /> : <p>Waiting for inventory.</p>}</TabsPanel>
+          <TabsPanel value="Governance" animated><Tests evidence={candidate || run.baseline} /><Permissions candidate={candidate} /></TabsPanel>
+          <TabsPanel value="Patch" animated>{candidate?.diff ? <pre className="diff">{candidate.diff.split('\n').map((line, i) => <div key={i} className={line.startsWith('+') ? 'green' : line.startsWith('-') ? 'red' : ''}>{line}</div>)}</pre> : <p>Patch evidence unavailable.</p>}</TabsPanel>
+        </TabsRoot>
+      </div>
+      <aside className="panel side">
+        <h3><ShieldCheck size={17} />Release decision</h3>
+        {candidate && <Decision value={candidate.decision} />}
+        {candidate?.scenario === 'simulate' && <p className="amber">The merge permission was deliberately changed in the demo configuration.</p>}
+        {candidate?.reasons?.map(reason => <p key={reason}>{reason}</p>)}
+        {run.error && <p className="red">{run.error}</p>}
+        {candidate?.fixed && <p>{candidate.fixed.length} fixed · {candidate.remaining?.length} remaining · {candidate.introduced?.length} introduced</p>}
+        {run.analysis && <><h3>AI security analysis</h3><p>{run.analysis}</p></>}
+        <h3><Activity size={16} />Agent activity</h3>
+        {run.events.slice(-4).reverse().map((event, i) => <p key={i} className="mono activity">{event.message}</p>)}
+      </aside>
+    </div>
+    <Logs run={run} />
+  </>
+}
+
+export function Comparison({ runs, open }: { runs: Run[]; open: (run: Run, index: number) => void }) {
+  const candidates = runs.flatMap(run => run.candidates.map((c, index) => ({ run, c, index })))
+  return <><div className="heading"><h1>Patch comparison</h1></div><div className="panel scroll">
+    <table><thead><tr><th>Candidate</th><th>Target</th><th>Remaining</th><th>Introduced</th><th>Build</th><th>Tests</th><th>Governance</th><th>Decision</th></tr></thead>
+      <tbody>{candidates.map(({ run, c, index }) => <tr className="clickable" key={run.id + index} onClick={() => open(run, index)}>
+        <td><button>{label(c)}</button><small>{repoLabel(run)} · {date(run.started)}</small></td>
+        <td className="mono">{c.version ? c.target + ' ' + c.version : 'PR #' + run.request.pr}</td>
+        <td>{c.remaining?.length ?? '—'}</td><td>{c.introduced?.length ?? '—'}</td><td><Result status={c.build} /></td><td><Result status={c.test} /></td>
+        <td>{c.governance ? c.governance.tests.filter(t => t.passed).length + '/' + c.governance.tests.length : '—'}</td><td><Decision value={c.decision} /></td>
+      </tr>)}</tbody>
+    </table>{!candidates.length && <div className="empty">Run an investigation to compare candidates.</div>}
+  </div></>
+}
+
+export function Governance({ policy, apply, run, index }: { policy: string; apply: (policy: string) => void; run?: Run; index: number }) {
+  const [value, setValue] = useState(policy)
+  const [message, setMessage] = useState('')
+  const candidate = run?.candidates[index]
+  async function validate() {
+    try {
+      const result = await api<{ rules: number }>('policy', { policy: value })
+      apply(value)
+      setMessage(result.rules + ' rules validated and applied to new runs in this session.')
+    } catch (error) { setMessage(String(error)) }
+  }
+  return <><div className="heading"><div><h1>Governance studio</h1><p>Define the approved actions for future investigations.</p></div></div>
+    <div className="studio">
+      <section className="panel side"><h3>Policy definition</h3>
+        <textarea aria-label="YAML policy" value={value} spellCheck={false} onChange={e => { setValue(e.target.value); setMessage('') }} />
+        <Button className="primary" onClick={validate}>Validate and apply</Button><p role="status">{message}</p>
+      </section>
+      <section className="panel side"><h3>Observed behavior</h3>
+        {run ? <><p>{repoLabel(run)} · {candidate ? label(candidate) : 'Baseline'}</p><small className="mono">Policy {run.policy_hash.slice(0, 16)}</small>
+          <Tests evidence={candidate || run.baseline} /><Permissions candidate={candidate} />
+          <details><summary>Policy used for this run</summary><pre>{run.request.policy}</pre></details>
+        </> : <p>Run an investigation to inspect decisions and simulated effects.</p>}
+      </section>
+    </div>
+  </>
+}

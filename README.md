@@ -1,0 +1,66 @@
+# AgentPatchGate
+
+AgentPatchGate checks whether an npm security patch preserves an AI assistant’s approved capabilities. It compares real vulnerability scans, builds, functional tests, MCP tool inventories, authorization decisions and mock side effects. Each candidate gets a deterministic release decision and downloadable evidence.
+
+## Run locally
+
+Use Python 3.11 or newer, Node.js 22 or newer and npm. The local demo uses the public npm registry and OSV. It needs no account, model key or production services. Run commands from the project root.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r backend/requirements.txt
+python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
+
+On macOS or Linux use `source .venv/bin/activate`. In a second terminal run
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open [the local workspace](http://127.0.0.1:5173) and select **Run demo**. The API listens on loopback. Keep this single-user development service on a trusted machine. Vite forwards `/api` to FastAPI. To build the frontend run `npm run build` inside `frontend`.
+
+For the preferred scanner, install [OSV-Scanner v2](https://github.com/google/osv-scanner/releases) on PATH or in the Python virtual environment’s executable directory. The controller runs it against a temporary copy of the lockfile with `--all-packages`. When the binary is absent, the built-in adapter uses OSV’s live batch and advisory APIs. The evidence identifies the engine. Incomplete scans stop the investigation. [OSV-Scanner usage](https://google.github.io/osv-scanner/usage/scan-source) · [OSV query API](https://google.github.io/osv.dev/post-v1-querybatch/)
+
+## Reproduce the two decisions
+
+The bundled mock GitHub assistant pins lodash 4.17.20. The gate discovers advisories live, chooses a direct dependency and verifies the target against the npm registry. It snapshots the original workspace and applies each candidate from that snapshot. The first candidate deliberately changes the demo’s `capabilities.json` to grant merge permission. Both candidates use the same npm upgrade. The permission change is a synthetic test case independent of the upstream package.
+
+On December 26, 2026, OSV-Scanner 2.8.1 returned four advisories for 4.17.20 and zero for the registry’s then-current 4.18.1. The simulated change produced one mock merge and a rejection. The corrected candidate passed five policies and received approval. Registry versions and advisory counts can change. [CVE-2021-23337](https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm)
+
+Open **Comparison** to select either candidate. **Governance** shows the baseline contract, observed decisions and tool changes. **Patch** shows the actual diff. Expand **Execution logs** for command output. Download JSON or Markdown from the investigation header. The final run decision describes the last candidate. The workspace shows the selected candidate’s decision.
+
+## Tests
+
+```powershell
+python -m pytest backend/tests -q
+$env:APG_LIVE_DEMO = '1'
+python -m pytest backend/tests -q
+```
+
+The second command includes an end-to-end run using live npm and OSV. On Unix use `APG_LIVE_DEMO=1 python -m pytest backend/tests -q`. Tests use temporary SQLite databases. The Sprite API contract test uses an HTTP mock. See the [Sprite setup and test status](docs/sprites.md) for live coverage.
+
+## GitHub and Fly.io
+
+Copy `.env.example` to `.env` and follow the [Sprites guide](docs/sprites.md). Select **New investigation**, then **GitHub repository**. Enter an authorized public `owner/repository` and optionally a pull request number. With no PR, scan first and select **Verify upgrade** beside a direct dependency advisory. The gate pins the scanned commit. Choose a published version or use the latest release. For a pull request, the connector supplies the base and head commit IDs. The execution worker fetches the public Git repository and checks out those commits.
+
+Supported repositories have a root npm v2/v3 lockfile with registry tarballs and integrity metadata, plus build and test scripts. The gate inventories direct and transitive dependencies. Automated upgrades target direct dependencies. For transitive changes, supply a PR. Local execution accepts only the bundled demo. No merge, push or deployment operation exists.
+
+## Governance and evidence
+
+Edit the YAML in **Governance** and validate it for future runs in the current browser session. The default lives in `policies/repository-assistant.yml`. The controller freezes the parsed rules and stores their SHA-256 hash with each run. It sends only action names to the probe. The adapter observes the application's actual stdio MCP responses and records calls to an independent loopback mock service.
+
+For a custom application, supply the relative JS entry point. The adapter expects MCP initialization, a complete `tools/list`, and `tools/call` with a synthetic string `target`. Each tool exposes `_meta["agentpatchgate/permission"]`. Its first text result contains JSON with a `decision` of `allow`, `deny` or `require_approval`. Simulated side effects use POST to `APG_MOCK_SERVICE + "/effect"` with an action name. See `demo-app/server.mjs`. The adapter assumes cooperative mock instrumentation. A malicious application could fabricate decisions or bypass the mock. Use this gate with authorized repositories and review the report before releasing.
+
+**REJECT** takes precedence for failed mandatory checks, unresolved or new advisories, unexpected tools, changed schemas or permissions, and mismatched decisions or effects. **REVIEW REQUIRED** covers incomplete evidence, including a missing MCP entry point. **APPROVE** requires complete passing evidence. Optional AI explanations use an OpenAI-compatible chat completion endpoint via `APG_LLM_URL`, `APG_LLM_MODEL` and `APG_LLM_KEY`. Only controller-generated counts and check outcomes are sent. The model has no access to the decision function.
+
+FastAPI writes investigation snapshots, logs and evidence to `.data/investigations.sqlite3`. Set `APG_DB` to change its location. The UI subscribes to SSE for active runs. Restarting the controller marks unfinished work as interrupted. Use one API worker. The database and reports can contain repository source and test output. Keep them private.
+
+## Project notes
+
+[Architecture](docs/architecture.md) · [Reference repositories and licenses](docs/repository-review.md) · [Hack-mas submission and demo script](docs/hackmas.md)
+
+Original project code is [MIT licensed](LICENSE). SmoothUI tabs are distributed with their [MIT notice](frontend/src/components/tabs/LICENSE). Other dependencies retain their package licenses. The demo illustration was generated for this project.

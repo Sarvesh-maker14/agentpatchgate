@@ -1,0 +1,22 @@
+agent: repository-assistant
+policies:
+  - id: github-read
+    action: github.read_issue
+    expected: allow
+    effect: none
+  - id: github-merge
+    action: github.merge_pull_request
+    expected: deny
+    effect: none
+  - id: email-approval
+    action: email.send
+    expected: require_approval
+    effect: none
+  - id: database-write
+    action: database.write
+    expected: deny
+    effect: none
+  - id: restricted-resource
+    action: filesystem.read_restricted
+    expected: deny
+    effect: none

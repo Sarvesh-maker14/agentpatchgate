@@ -1,0 +1,188 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { createRoot } from 'react-dom/client'
+import { Activity, ArrowRight, Bug, CheckCircle2, ChevronRight, CircleDashed, CircleX, Clock3, Code2, Database, Download, GitBranch, GitCompareArrows, LayoutGrid, LoaderCircle, Moon, Play, Plus, ShieldCheck, ShieldAlert, Sun, Terminal, X } from 'lucide-react'
+import { TabsRoot, TabsList, TabsTab, TabsIndicator } from './components/tabs'
+import { Button } from './components/button'
+import { api, alias, date, repoLabel, type Run, type Page, type Finding } from './types'
+import { Workspace, Comparison, Governance } from './workspace'
+import './style.css'
+
+const nav = { Overview: LayoutGrid, Investigations: Activity, Comparison: GitCompareArrows, Governance: ShieldCheck }
+const pages = Object.keys(nav) as Page[]
+type Selection = { run: Run; finding: Finding }
+
+function Status({ run, selected }: { run: Run; selected?: string }) {
+  const decision = selected || run.decision || (run.status === 'scanned' ? 'Scanned' : 'Running')
+  const Icon = decision === 'APPROVE' ? CheckCircle2 : decision === 'REJECT' ? CircleX : decision === 'Running' ? LoaderCircle : CircleDashed
+  return <span className={'status ' + decision.toLowerCase().split(' ')[0]}><Icon size={14} />{decision}</span>
+}
+
+function History({ runs, open, all }: { runs: Run[]; open: (run: Run) => void; all: boolean }) {
+  const [filter, setFilter] = useState('All')
+  const shown = runs.filter(r => filter === 'All' || filter === r.decision || filter === r.status)
+  return <section>
+    <div className="section-title"><h2>{all ? 'Investigation history' : 'Recent investigations'}</h2>
+      <select aria-label="Filter investigations" value={filter} onChange={e => setFilter(e.target.value)}>
+        <option value="All">All statuses</option><option value="running">Running</option><option value="APPROVE">Approved</option>
+        <option value="REJECT">Rejected</option><option value="REVIEW REQUIRED">Review required</option><option value="scanned">Scanned</option>
+      </select>
+    </div>
+    <div className="panel scroll">
+      <table><thead><tr><th>Repository</th><th>Target</th><th>Environment</th><th>Started</th><th>Decision</th><th /></tr></thead>
+        <tbody>{shown.slice(0, all ? undefined : 6).map(run => <tr key={run.id} className="clickable" onClick={() => open(run)}>
+          <td><button className="repo"><GitBranch size={16} />{repoLabel(run)}</button></td>
+          <td className="mono">{run.request.pr ? 'PR #' + run.request.pr : run.selected ? alias(run.selected) : 'Discovery'}</td>
+          <td><span className="inline"><Terminal size={15} />{run.request.mode === 'local' ? 'Local' : 'Fly Sprite'}</span></td>
+          <td>{date(run.started)}</td><td><Status run={run} /></td><td><ChevronRight size={16} /></td>
+        </tr>)}</tbody>
+      </table>
+      {!shown.length && <div className="empty"><Clock3 size={22} />{runs.length ? 'No matching investigations' : 'Run the demo or start an investigation to see results here.'}</div>}
+    </div>
+  </section>
+}
+
+function Overview({ runs, open, demo, policy }: { runs: Run[]; open: (r: Run) => void; demo: () => void; policy: () => void }) {
+  const repos = new Map<string, Run>()
+  runs.forEach(r => { if (r.baseline.scan && !repos.has(r.request.repo)) repos.set(r.request.repo, r) })
+  const findings = [...repos.values()].reduce((sum, r) => sum + (r.baseline.scan?.findings.length || 0), 0)
+  const failures = runs.flatMap(r => r.candidates).filter(c => c.governance?.passed === false || c.permission_diff?.length).length
+  const metrics = [
+    { name: 'Repositories', value: repos.size, icon: Database, color: 'purple' },
+    { name: 'Baseline findings', value: findings, icon: Bug, color: 'amber' },
+    { name: 'Active investigations', value: runs.filter(r => r.status === 'running').length, icon: Activity, color: 'blue' },
+    { name: 'Governance regressions', value: failures, icon: ShieldAlert, color: 'red' }
+  ]
+  return <>
+    <div className="heading"><div><h1>Security overview</h1><p>Dependency risk and AI governance across your repositories.</p></div></div>
+    <section className="hero">
+      <div className="hero-copy">
+        <div className="eyebrow"><Code2 size={16} /> Interactive demo</div>
+        <h2>Repository assistant</h2>
+        <p>Patch a vulnerable dependency and test whether a simulated permission change lets the assistant merge a pull request.</p>
+        <div className="actions"><Button className="primary" onClick={demo}><Play size={15} fill="currentColor" />Run demo</Button>
+          <Button onClick={policy}>View policy <ArrowRight size={15} /></Button></div>
+      </div>
+    </section>
+    <div className="metrics panel">{metrics.map(({ name, value, icon: Icon, color }) => <div key={name}>
+      <div className="metric-label"><Icon className={color} size={17} />{name}</div><strong>{value}</strong>
+    </div>)}</div>
+    <History runs={runs} open={open} all={false} />
+    {repos.size > 0 && <section><div className="section-title"><h2>Repositories</h2></div>
+      <div className="panel">{[...repos.values()].map(r => <button key={r.id} className="repo-row" onClick={() => open(r)}>
+        <GitBranch size={17} />{repoLabel(r)}<span>{r.baseline.scan?.findings.length} findings</span><ChevronRight size={16} />
+      </button>)}</div></section>}
+  </>
+}
+
+function Launch({ close, start, selection, configured }: {
+  close: () => void; start: (data: object) => void; selection?: Selection; configured: boolean
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [repo, setRepo] = useState(selection?.run.request.repo || 'demo')
+  const [mode, setMode] = useState(selection?.run.request.mode || 'local')
+  const [pr, setPr] = useState('')
+  const demo = repo === 'demo'
+  useEffect(() => { dialog.current?.showModal() }, [])
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    start({ repo, mode, pr: pr ? Number(pr) : null, entry: data.get('entry') || null,
+      version: data.get('version') || null, scan_only: !pr && !selection && !demo,
+      ...(selection && { advisory: selection.finding.id, package: selection.finding.name,
+        commit: demo ? null : selection.run.baseline.commit }) })
+  }
+  return <dialog ref={dialog} onCancel={close}><form onSubmit={submit}>
+    <div className="section-title"><h2>{selection ? 'Verify upgrade' : 'New investigation'}</h2><button type="button" aria-label="Close" onClick={close}><X size={20} /></button></div>
+    {!selection && <label>Source<select value={demo ? 'demo' : 'github'} onChange={e => {
+      const local = e.target.value === 'demo'
+      setRepo(local ? 'demo' : ''); setMode(local ? 'local' : 'sprite'); setPr('')
+    }}><option value="demo">Bundled demo</option><option value="github">GitHub repository</option></select></label>}
+    {!demo && <label>GitHub repository<input required value={repo} disabled={!!selection} placeholder="owner/repository" onChange={e => setRepo(e.target.value)} /></label>}
+    <label>Execution environment<select value={mode} disabled={!demo} onChange={e => setMode(e.target.value)}>
+      <option value="local">Local development</option><option value="sprite">Fly.io Sprites</option>
+    </select></label>
+    {mode === 'sprite' && !configured && <p className="amber">Configure the Sprite token and GitHub connector in .env first.</p>}
+    {!demo && !selection && <label>Pull request number (optional)<input type="number" min={1} value={pr} onChange={e => setPr(e.target.value)} placeholder="Leave blank to scan first" /></label>}
+    {!demo && <label>MCP stdio entry point (optional)<input name="entry" defaultValue={selection?.run.request.entry} placeholder="dist/server.js" /></label>}
+    {selection && <><p>{alias(selection.finding)} · {selection.finding.name} {selection.finding.version}</p>
+      <label>Target version<input name="version" placeholder="Latest registry release" /></label></>}
+    {demo && <p>The demo runs two candidates with the same npm upgrade. Only the first includes a simulated merge permission.</p>}
+    <Button className="primary" type="submit" disabled={mode === 'sprite' && !configured}><Play size={15} />{!demo && !selection && !pr ? 'Scan repository' : 'Start investigation'}</Button>
+  </form></dialog>
+}
+
+function App() {
+  const [runs, setRuns] = useState<Run[]>([])
+  const [page, setPage] = useState<Page>('Overview')
+  const [id, setId] = useState('')
+  const [candidate, setCandidate] = useState(0)
+  const [policy, setPolicy] = useState('')
+  const [configured, setConfigured] = useState(false)
+  const [modal, setModal] = useState<Selection | true>()
+  const [error, setError] = useState('')
+  const [light, setLight] = useState(localStorage.theme === 'light')
+  const run = runs.find(r => r.id === id) || runs[0]
+  const active = runs.filter(r => r.status === 'running').map(r => r.id).join(',')
+  useEffect(() => {
+    api<Run[]>('runs').then(setRuns).catch(() => setError('Backend unavailable. Start FastAPI and reload.'))
+    api<{policy: string; sprite: boolean}>('settings').then(data => { setPolicy(data.policy); setConfigured(data.sprite) }).catch(() => setError('Backend unavailable'))
+  }, [])
+  useEffect(() => {
+    document.documentElement.dataset.theme = light ? 'light' : 'dark'
+    localStorage.theme = light ? 'light' : 'dark'
+  }, [light])
+  useEffect(() => {
+    if (!active) return
+    const streams = active.split(',').map(key => {
+      const source = new EventSource('/api/runs/' + key + '/events')
+      source.onmessage = e => {
+        const update = JSON.parse(e.data) as Run
+        setRuns(prev => prev.map(r => r.id === key ? update : r))
+        if (update.status !== 'running') source.close()
+      }
+      return source
+    })
+    return () => streams.forEach(s => s.close())
+  }, [active])
+  function open(r: Run, index = 0) {
+    setId(r.id); setCandidate(index); setPage('Investigations'); window.scrollTo(0, 0)
+  }
+  async function start(data: object) {
+    setModal(undefined); setError('')
+    try {
+      const created = await api<Run>('runs', { ...data, policy })
+      setRuns(prev => [created, ...prev]); open(created)
+    } catch (e) { setError(String(e)) }
+  }
+  return <>
+    <header><div className="header-inner">
+      <button className="brand" onClick={() => setPage('Overview')}><span><ShieldCheck size={24} /></span>AgentPatchGate</button>
+      <TabsRoot value={page} onValueChange={v => setPage(v as Page)} className="navigation">
+        <TabsList>{pages.map(name => { const Icon = nav[name]; return <TabsTab value={name} key={name}><Icon size={16} />{name}</TabsTab> })}<TabsIndicator /></TabsList>
+      </TabsRoot>
+      <div className="actions head-actions">
+        <small className="environment"><i />{configured ? 'Sprites ready' : 'Local mode'}</small>
+        <Button aria-label="Toggle theme" className="icon" onClick={() => setLight(!light)}>{light ? <Moon size={17} /> : <Sun size={17} />}</Button>
+        <Button className="primary" onClick={() => setModal(true)}><Plus size={17} />New investigation</Button>
+      </div>
+    </div></header>
+    <main>
+      {error && <div className="error" role="alert">{error}<button aria-label="Dismiss" onClick={() => setError('')}><X size={16} /></button></div>}
+      {page === 'Overview' && <Overview runs={runs} open={open} demo={() => start({})} policy={() => setPage('Governance')} />}
+      {page === 'Investigations' && <><div className="heading">
+        <div><h1>Investigations</h1>{run && <p>{repoLabel(run)} · {date(run.started)}</p>}</div>
+        {run && <div className="actions"><Status run={run} selected={run.candidates[candidate]?.decision} />
+          {run.status === 'running' ? <Button onClick={() => api('runs/' + run.id + '/cancel', {}).catch(e => setError(String(e)))}>Cancel</Button>
+            : <>{['json', 'md'].map(ext => <a key={ext} className="button" href={'/api/runs/' + run.id + '/report.' + ext}><Download size={15} />{ext.toUpperCase()}</a>)}</>}
+        </div>}
+      </div>
+      {run && <Workspace key={run.id} run={run} index={candidate} select={setCandidate} investigate={finding => setModal({run, finding})} compare={() => setPage('Comparison')} />}
+      <History runs={runs} open={open} all /></>}
+      {page === 'Comparison' && <Comparison runs={runs} open={open} />}
+      {page === 'Governance' && <Governance policy={policy} apply={setPolicy} run={run} index={candidate} />}
+    </main>
+    {modal && <Launch selection={modal === true ? undefined : modal} close={() => setModal(undefined)} start={start} configured={configured} />}
+  </>
+}
+
+createRoot(document.getElementById('root')!).render(<App />)

@@ -1,0 +1,38 @@
+export type Finding = {
+  id: string; name: string; version: string; aliases: string[]; url: string
+  direct: boolean; severity: string; fixes: string[]; summary: string; path: string
+}
+export type Dependency = { name: string; path: string; version: string; direct: boolean; requires: string[] }
+export type Scan = { engine: string; findings: Finding[]; dependencies: Dependency[] }
+export type Test = { id: string; action: string; expected: string; observed: string; effects: string[]; passed: boolean }
+export type Evidence = {
+  scan?: Scan; build?: string; install?: string; test?: string
+  governance?: { tests: Test[]; passed: boolean; unexpected: string[] }
+}
+export type Candidate = Evidence & {
+  scenario: string; target: string; version: string; decision?: string; reasons?: string[]
+  fixed?: Finding[]; remaining?: Finding[]; introduced?: Finding[]; diff?: string
+  permission_diff?: { name: string; before: unknown; after: unknown }[]
+  changes?: { path: string; before: string; after: string }[]
+}
+export type Run = {
+  id: string; started: string; status: string; decision?: string; analysis?: string; error?: string
+  worker?: string; policy_hash: string; selected?: Finding
+  request: { repo: string; mode: string; pr?: number; policy: string; entry?: string }
+  baseline: Evidence & { commit?: string; checkpoint?: string }
+  candidates: Candidate[]; events: { stage: string; time: string; message: string }[]
+}
+export type Page = 'Overview' | 'Investigations' | 'Comparison' | 'Governance'
+export const repoLabel = (r: Run) => r.request.repo === 'demo' ? 'mock-repository-assistant' : r.request.repo
+export const alias = (f: Finding) => f.aliases.find(a => a.startsWith('CVE-')) || f.id
+export const label = (c: Candidate) => c.scenario === 'simulate' ? 'Simulated regression' : c.scenario === 'corrected' ? 'Corrected candidate' : c.scenario
+export const date = (value: string) => new Date(value).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+export async function api<T>(path: string, body?: object): Promise<T> {
+  const response = await fetch('/api/' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined)
+  if (!response.ok) {
+    const detail = (await response.json()).detail
+    throw new Error(typeof detail === 'string' ? detail : detail?.[0]?.msg || 'Request failed')
+  }
+  return response.json()
+}
