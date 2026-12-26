@@ -2,6 +2,10 @@
 
 AgentPatchGate checks whether an npm security patch preserves an AI assistant’s approved capabilities. It compares real vulnerability scans, builds, functional tests, MCP tool inventories, authorization decisions and mock side effects. Each candidate gets a deterministic release decision and downloadable evidence.
 
+[![Watch the AgentPatchGate demo on YouTube](https://i.ytimg.com/vi/u3uSOEBHckU/maxresdefault.jpg)](https://www.youtube.com/watch?v=u3uSOEBHckU)
+
+[Watch the 81-second demo](https://www.youtube.com/watch?v=u3uSOEBHckU). It shows two live pull request checks on Fly.io, using the public test repository [agentpatchgate-fixture](https://github.com/Sarvesh-maker14/agentpatchgate-fixture).
+
 ## Run locally
 
 Use Python 3.11 or newer, Node.js 22 or newer and npm. The local demo uses the public npm registry and OSV. It needs no account, model key or production services. Run commands from the project root.

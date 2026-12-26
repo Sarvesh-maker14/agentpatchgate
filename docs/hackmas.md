@@ -6,6 +6,8 @@ AgentPatchGate is a release gate for AI assistants. It tests npm security pull r
 
 ## Demo video
 
+[Watch it on YouTube](https://www.youtube.com/watch?v=u3uSOEBHckU).
+
 The video uses two live runs on the public test repository [agentpatchgate-fixture](https://github.com/Sarvesh-maker14/agentpatchgate-fixture). The permission change in pull request 1 is deliberate and labelled on screen.
 
 | Time | Screen | Point |

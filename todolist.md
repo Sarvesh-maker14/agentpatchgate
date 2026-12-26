@@ -33,6 +33,6 @@ The approach and background are in [plan.md](plan.md).
 
 - [ ] Replace the Gemini key in `.env`, because the current one was pasted in a chat
 - [x] Put a separate Sprites token in `.env`
-- [x] Record the 90-second demo (`.data/agentpatchgate-demo.mp4`, not in the repository)
+- [x] Record the 90-second demo ([YouTube](https://www.youtube.com/watch?v=u3uSOEBHckU))
 - [ ] Publish the code, post the demo and submit
 - [ ] After judging, delete `patchgate-control` and the connector, and revoke Fly's access in GitHub
