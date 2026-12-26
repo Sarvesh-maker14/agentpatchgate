@@ -2,20 +2,21 @@
 
 ## Submission description
 
-AgentPatchGate is a release gate for AI assistants that tests npm security patches in disposable Fly.io Sprites. It uses the GitHub connector to resolve repository metadata and compares real CVE rescans with MCP authorization tests, rejecting patches that grant unapproved capabilities.
+AgentPatchGate is a release gate for AI assistants. It tests npm security pull requests in disposable Fly.io Sprites. A control Sprite uses Fly's GitHub connector to get a pull request's exact base and head commits. A fresh worker Sprite, with a limited network and no connector access, tests the base, restores a checkpoint, then tests the head. The gate compares vulnerability scans, builds, tests and the assistant's permissions, and rejects a patch that grants unapproved access even when it fixes every known vulnerability.
 
-## 90-second demo
+## Demo video
 
-| Time | Screen and narration |
-| --- | --- |
-| 0–10 seconds | Open the landing page, then select **Open the app**. “This assistant can read mock GitHub issues. Merging a pull request is forbidden. Let’s see what happens when we patch its vulnerable dependency.” |
-| 10–23 seconds | Start the bundled demo in Fly.io Sprites mode. Show the GitHub metadata lookup and worker provisioning in the terminal. “A control Sprite reads GitHub metadata. A disposable worker runs the patch and tests.” |
-| 23–35 seconds | Open the baseline advisory and dependency graph. “The scan found advisories in lodash. We verify the target version against npm and checkpoint the clean workspace.” |
-| 35–52 seconds | Open the simulated candidate. “The rescan cleared the findings. The build and functional tests passed. I deliberately changed one permission in our demo configuration.” |
-| 52–67 seconds | Show Governance and the mock merge effect. “The expected decision was deny. The assistant allowed the merge and wrote to the mock service. AgentPatchGate rejected this candidate.” |
-| 67–82 seconds | Open Comparison and select the corrected candidate. “After restoring the checkpoint, the worker installed the same package version with the original permissions. All five policies passed.” |
-| 82–90 seconds | Export the evidence. “The report contains the patch, authorization results and execution logs. Both candidates fixed the CVE. Only one preserved the assistant’s authority.” |
+The video uses two live runs on the public test repository [agentpatchgate-fixture](https://github.com/Sarvesh-maker14/agentpatchgate-fixture). The permission change in pull request 1 is deliberate and labelled on screen.
 
-If chat is set up, you can replace the Comparison step with a question in the **Chat** tab: “Why was the last patch rejected?” “The AI explains the result. The verdicts on the card come from fixed rules.” Test the question before recording, because the wording of the answer varies.
+| Time | Screen | Point |
+| --- | --- | --- |
+| 0:00 | The failed merge row and REJECT | The patch fixes every known vulnerability and is still rejected |
+| 0:09 | Pull request 1 on GitHub | One permission changed from deny to allow |
+| 0:18 | Diagram | How the control Sprite, worker Sprite and connector fit together |
+| 0:33 | New investigation, with Fly.io Sprites selected | Repository and pull request number |
+| 0:38 | Pull request 1 running, with Fly.io steps from the run log | Connector commits, new worker, checkpoint, restore, deletion |
+| 0:51 | Evidence and Governance | Build and tests pass, merge policy fails |
+| 0:58 | Pull request 2 running, then APPROVE | The same upgrade without the permission change |
+| 1:09 | Fly.io recap and repository link | |
 
-For a 90-second recording, cut waiting time between live stages. Use the actual connector-enabled run for the submission. The official build window runs December 26, 2026 through January 1, 2027. Share the demo with @flydotio on an eligible platform and submit the code link, demo link and description before midnight Pacific time on January 1. [Official Hack-mas rules](https://fly.io/hackmas/)
+The official build window runs December 26, 2026 through January 1, 2027. Share the demo with @flydotio on an eligible platform and submit the code link, demo link and description before midnight Pacific time on January 1. [Official Hack-mas rules](https://fly.io/hackmas/)

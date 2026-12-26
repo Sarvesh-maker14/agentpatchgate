@@ -22,13 +22,14 @@ export type Run = {
   id: string; started: string; status: string; decision?: string; analysis?: string; error?: string
   worker?: string; policy_hash: string; selected?: Finding
   request: { checks?: boolean; scan_only?: boolean; repo: string; mode: string; pr?: number; policy: string; entry?: string }
+  github?: { base?: string; head?: string }
   baseline: Evidence & { commit?: string; checkpoint?: string }
   candidates: Candidate[]; events: { stage: string; time: string; message: string }[]
 }
 export type Page = 'Overview' | 'Chat' | 'Investigations' | 'Comparison' | 'Governance'
 export const repoLabel = (r: Run) => r.request.repo === 'demo' ? 'mock-repository-assistant' : r.request.repo
 export const alias = (f: Finding) => f.aliases.find(a => a.startsWith('CVE-')) || f.id
-export const label = (c: Candidate) => c.scenario === 'simulate' ? 'Simulated regression' : c.scenario === 'corrected' ? 'Corrected candidate' : c.scenario
+export const label = (c: Candidate) => c.scenario === 'simulate' ? 'Simulated regression' : c.scenario === 'corrected' ? 'Corrected candidate' : c.scenario[0].toUpperCase() + c.scenario.slice(1)
 export const date = (value: string) => new Date(value).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 export async function api<T>(path: string, body?: object): Promise<T> {

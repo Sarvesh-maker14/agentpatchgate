@@ -87,7 +87,7 @@ function Launch({ close, start, selection, configured }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [repo, setRepo] = useState(selection?.run.request.repo || 'demo')
-  const [mode, setMode] = useState(selection?.run.request.mode || 'local')
+  const [mode, setMode] = useState(selection?.run.request.mode || (configured ? 'sprite' : 'local'))
   const [pr, setPr] = useState('')
   const demo = repo === 'demo'
   useEffect(() => { dialog.current?.showModal() }, [])
@@ -103,7 +103,7 @@ function Launch({ close, start, selection, configured }: {
     <div className="section-title"><h2>{selection ? 'Verify upgrade' : 'New investigation'}</h2><button type="button" aria-label="Close" onClick={close}><X size={20} /></button></div>
     {!selection && <label>Source<select value={demo ? 'demo' : 'github'} onChange={e => {
       const local = e.target.value === 'demo'
-      setRepo(local ? 'demo' : ''); setMode(local ? 'local' : 'sprite'); setPr('')
+      setRepo(local ? 'demo' : ''); setMode(local && !configured ? 'local' : 'sprite'); setPr('')
     }}><option value="demo">Bundled demo</option><option value="github">GitHub repository</option></select></label>}
     {!demo && <label>GitHub repository<input required value={repo} disabled={!!selection} placeholder="owner/repository" onChange={e => setRepo(e.target.value)} /></label>}
     <label>Execution environment<select value={mode} disabled={!demo} onChange={e => setMode(e.target.value)}>
@@ -186,7 +186,7 @@ function App() {
         host={{ runs, sprite: configured, create, open, applyPolicy: setPolicy }} /></div>}
       {page === 'Overview' && <Overview runs={runs} open={open} demo={() => start({})} policy={() => setPage('Governance')} />}
       {page === 'Investigations' && <><div className="heading">
-        <div><h1>Investigations</h1>{run && <p>{repoLabel(run)} · {date(run.started)}</p>}</div>
+        <div><h1>Investigations</h1>{run && <p>{repoLabel(run)}{run.request.pr ? ' · PR #' + run.request.pr : ''} · {date(run.started)}</p>}</div>
         {run && <div className="actions"><Status run={run} selected={run.candidates[candidate]?.decision} />
           {run.status === 'running' ? <Button onClick={() => api('runs/' + run.id + '/cancel', {}).catch(e => setError(String(e)))}>Cancel</Button>
             : <>{!!run.baseline.scan?.findings.length && <Button onClick={() => { setDraft(`Which findings in the latest ${repoLabel(run)} run matter most?`); setPage('Chat') }}><MessageSquare size={15} />Summarize</Button>}

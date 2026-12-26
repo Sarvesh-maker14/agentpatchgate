@@ -166,6 +166,7 @@ export function Workspace({ run, index, select, investigate, compare }: {
         <small>{run.request.mode === 'local' ? 'Local development' : 'Fly.io Sprites'}</small>
         {run.baseline.commit && <small className="mono" title={run.baseline.commit}>{run.baseline.commit.slice(0, 18)}</small>}
         {run.request.pr && <a target="_blank" rel="noreferrer" href={'https://github.com/' + run.request.repo + '/pull/' + run.request.pr}>PR #{run.request.pr} <ExternalLink size={13} /></a>}
+        {run.request.pr && run.github?.head && <small className="mono">Base {run.github.base?.slice(0, 7)} → head {run.github.head.slice(0, 7)}</small>}
         {run.selected && <a href={run.selected.url} target="_blank" rel="noreferrer">{alias(run.selected)} <ExternalLink size={13} /></a>}
         {run.baseline.checkpoint && <small>Checkpoint · {run.baseline.checkpoint}</small>}
       </aside>

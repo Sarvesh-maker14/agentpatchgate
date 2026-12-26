@@ -15,7 +15,7 @@ The backend uses the [Sprites 2 HTTP API](https://docs.fly.io/sprites/api/2026-1
      -d '{"access_policy":{"name_prefix":"patchgate-control","allowed_endpoints":["/repos/OWNER/REPO"]}}'
    ```
 
-   Send the whole policy each time and read it back. To test pull requests, also allow `/repos/OWNER/REPO/pulls/*`. The documented policy has no HTTP method setting, so an allowed path is not read-only if the connected account can write to that repository. A public repository the account cannot write to avoids this for the demo.
+   Send the whole policy each time and read it back. To test pull requests, also allow each one, such as `/repos/OWNER/REPO/pulls/1`. Exact paths are safer than a wildcard, which could also match the merge endpoint. The documented policy has no HTTP method setting, so an allowed path is not read-only if the connected account can write to that repository. A public repository the account cannot write to avoids this for the demo.
 3. Run `fly sprites connectors find github -s patchgate-control --json`. Confirm the match is `connected`. The backend runs `sprite-env connectors find github` and uses the returned gateway URL. The gateway supplies GitHub credentials. The backend extracts only the repository name and default branch, or the PR base and head SHAs.
 4. Create a Sprites organization token from the dashboard. When available, restrict it to the control Sprite and ephemeral workers with the necessary create, exec, checkpoint, restore, network-policy and destroy privileges. [Scoped tokens](https://docs.fly.io/sprites/sprites-2/scoped-tokens)
 5. Copy `.env.example` to `.env` in the project root. Set `SPRITES_TOKEN` to the Sprites token, `SPRITES_CONNECTOR_SPRITE` to `patchgate-control` and `SPRITES_DEMO_REPO` to the authorized public `owner/repository` used for the demo’s read-only connector check. Keep the token in the controller environment. Restart FastAPI.
@@ -45,4 +45,15 @@ A scan-only run of `superfly/spritebot` at commit `056df1f` also completed on De
 
 Later that day, scans of public repositories outside the allowed list completed, including `superfly/flyctl`, `superfly/corrosion`, `phoenixframework/phoenix`, `pallets/flask`, `kubernetes/kubernetes` and `vercel/next.js`. Repositories without lockfiles completed with a notice that nothing was checked.
 
-Not yet run live: a pull request investigation, and remediation of a GitHub repository. The automated contract test covers PR metadata with an HTTP mock.
+### Pull requests
+
+On December 27, 2026, two live pull request investigations completed on the public test repository [agentpatchgate-fixture](https://github.com/Sarvesh-maker14/agentpatchgate-fixture). The connector allowed that repository and the exact paths `/pulls/1` and `/pulls/2`. It returned the base and head commits, and the worker tested the base, restored the checkpoint, then tested the head.
+
+| Pull request | Base | Head | Result | Time |
+| --- | --- | --- | --- | --- |
+| [1](https://github.com/Sarvesh-maker14/agentpatchgate-fixture/pull/1): upgrades lodash and deliberately allows merging | `f91176b` | `9ffac1d` | REJECT. All 4 advisories fixed, but the merge policy failed. | 50 seconds |
+| [2](https://github.com/Sarvesh-maker14/agentpatchgate-fixture/pull/2): upgrades lodash only | `f91176b` | `9040925` | APPROVE. All 4 advisories fixed and all 5 policies passed. | 83 seconds |
+
+Both workers were deleted. To repeat a check, enter `Sarvesh-maker14/agentpatchgate-fixture`, the pull request number and the entry point `server.mjs`. Your own connector must allow these paths.
+
+Not yet run live: remediation of a GitHub repository, where AgentPatchGate writes the upgrade itself.

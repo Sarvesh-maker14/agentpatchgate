@@ -289,6 +289,8 @@ class Investigation:
                 self.report["github"] = await github(api, repo, self.request.pr, self.request.scan_only and not self.demo)
                 if self.report["github"].get("via"):
                     self.log("Connector access is limited to other repositories. Used GitHub's public API without credentials")
+                if self.request.pr:
+                    self.log(f"Connector returned base {self.report['github']['base'][:7]} and head {self.report['github']['head'][:7]} for pull request {self.request.pr}")
                 name = "apg-" + self.report["id"]
                 self.report["worker"] = name
                 if WORKERS.locked():
