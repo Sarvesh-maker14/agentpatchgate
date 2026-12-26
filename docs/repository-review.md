@@ -15,7 +15,7 @@ AgentPatchGate uses original implementations. No code was copied from the worksp
 
 | External project | Evaluation |
 | --- | --- |
-| [OSV-Scanner](https://github.com/google/osv-scanner) | Apache-2.0. Its npm lockfile model and OSV data source fit the MVP. The built-in scanner calls the official OSV query API with exact npm lockfile versions and retrieves advisory records for remediation. |
+| [OSV-Scanner](https://github.com/google/osv-scanner) | Apache-2.0. Its npm lockfile model and OSV data source fit the MVP. The controller runs the OSV-Scanner binary when it is installed. Otherwise it calls the official OSV query API with exact npm lockfile versions and retrieves the advisory records. |
 | [OWASP Agent Security Regression Harness](https://github.com/OWASP/Agent-Security-Regression-Harness) | Apache-2.0. Reviewed its executable regression model. The MVP uses a small deterministic adapter with synthetic services and keeps room for additional adapters. |
 | [Microsoft Agent Governance Toolkit](https://github.com/microsoft/agent-governance-toolkit) | MIT. Runtime enforcement and identity are useful upstream. The gate needs a compact contract for checking an existing enforcement point. |
 | [Promptfoo](https://github.com/promptfoo/promptfoo) | MIT. Useful for model evaluation. The MVP asserts authorization responses and observed writes directly. |

@@ -43,6 +43,16 @@ python -m pytest backend/tests -q
 
 The second command includes an end-to-end run using live npm and OSV. On Unix use `APG_LIVE_DEMO=1 python -m pytest backend/tests -q`. Tests use temporary SQLite databases. The Sprite API contract test uses an HTTP mock. See the [Sprite setup and test status](docs/sprites.md) for live coverage.
 
+With both servers running, the browser check drives the demo through the UI and saves screenshots in `.data`. Each run adds one investigation to the local database.
+
+```powershell
+python -m pip install playwright
+python -m playwright install chromium
+python scripts/browser_check.py
+```
+
+To use an installed Chrome or Edge, skip the second command and pass the browser's path to the script.
+
 ## GitHub and Fly.io
 
 Copy `.env.example` to `.env` and follow the [Sprites guide](docs/sprites.md). Select **New investigation**, then **GitHub repository**. Enter an authorized public `owner/repository` and optionally a pull request number. With no PR, scan first and select **Verify upgrade** beside a direct dependency advisory. The gate pins the scanned commit. Choose a published version or use the latest release. For a pull request, the connector supplies the base and head commit IDs. The execution worker fetches the public Git repository and checks out those commits.
