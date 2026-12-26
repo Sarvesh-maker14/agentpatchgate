@@ -25,6 +25,7 @@ The approach and background are in [plan.md](plan.md).
 - [x] Test chat and AI explanations with real Gemini
 - [x] Add secret, settings and Python code checks to repository scans, for information only
 - [x] Add new SmoothUI components to the landing page, with sections for the four checks and Chat
+- [x] Add SmoothUI charts to Overview, patch evidence and Checks
 
 ## Owner, before the deadline in docs/hackmas.md
 

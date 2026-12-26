@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Background, Controls, ReactFlow, type Edge, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { Activity, ArrowRight, Check, ChevronDown, Circle, ExternalLink, GitBranch, LoaderCircle, ShieldCheck, Terminal, X } from 'lucide-react'
 import { TabsRoot, TabsList, TabsTab, TabsIndicator, TabsPanel } from './components/tabs'
 import { Button } from './components/button'
 import { api, alias, date, label, repoLabel, type Candidate, type CheckResult, type Evidence, type Finding, type Run, type Scan } from './types'
+
+const PatchBars = lazy(() => import('./charts').then(m => ({ default: m.PatchBars })))
+const CheckBars = lazy(() => import('./charts').then(m => ({ default: m.CheckBars })))
 
 function Result({ status }: { status?: string }) {
   if (!status) return <span className="muted">Pending</span>
@@ -140,6 +143,7 @@ function Checks({ run }: { run: Run }) {
   const checks = run.baseline.checks
   if (!checks) return <p>{run.request.scan_only && run.request.checks && run.status === 'running' ? 'Waiting for the other checks.' : 'Secrets, settings and code were not checked in this investigation. Start a repository scan with the extra checks ticked.'}</p>
   return <><p>These findings are for information. They do not change a release decision.</p>
+    <Suspense fallback={null}><CheckBars run={run} checks={checks} /></Suspense>
     {checks.map(c => <Issues key={c.tool} check={c} limit={20} />)}
     {run.baseline.sbom !== undefined && <p><a className="button" href={`/api/runs/${run.id}/sbom.json`} download>Download SBOM</a> <small>{run.baseline.sbom} packages, CycloneDX format</small></p>}</>
 }
@@ -181,6 +185,7 @@ export function Workspace({ run, index, select, investigate, compare }: {
         </div>}
         <TabsRoot defaultValue="Evidence"><TabsList>{['Evidence', 'Dependencies', 'Checks', 'Governance', 'Patch'].map(tab => <TabsTab key={tab} value={tab}>{tab}</TabsTab>)}<TabsIndicator /></TabsList>
           <TabsPanel value="Evidence" animated>
+            {!!run.candidates.length && <Suspense fallback={null}><PatchBars baseline={run.baseline} candidates={run.candidates} /></Suspense>}
             {candidate && <Verification run={run} candidate={candidate} />}
             <h3>Baseline advisories {run.baseline.scan && <small>{run.baseline.scan.engine}</small>}</h3>
             {!!run.baseline.scan?.skipped?.length && <p className="amber">{run.baseline.scan.skipped.length} dependency file(s) could not be checked. See Dependencies.</p>}

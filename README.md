@@ -85,7 +85,7 @@ The model can list runs, read a run, look up advisories and other findings, and 
 
 Your messages, repository, package and file names, advisory details and results go to the AI provider. Tokens, connector details, source code and full logs do not. A provider may use free-plan requests to improve its products. Chats are not saved and end when the page reloads.
 
-SmoothUI components form the chat and parts of the landing page (`type-scanner`, `ai-diff`, `marker-swipe` and `glow-hover-card`). The `type-scanner` sweep needs an experimental Chrome feature, and other browsers show the plain text. In the chat, [OpenUI](https://www.openui.com) limits the model to the cards defined in `frontend/src/chat-schema.ts`. After editing that file, run `npm run prompt` inside `frontend` to update `backend/app/chat_prompt.txt`. The build fails if they differ. `frontend/.npmrc` turns off package install scripts because OpenUI’s script reports usage.
+SmoothUI components form the chat, the charts (`frontend/src/charts.tsx`) and parts of the landing page (`type-scanner`, `ai-diff`, `marker-swipe` and `glow-hover-card`). The `type-scanner` sweep needs an experimental Chrome feature, and other browsers show the plain text. In the chat, [OpenUI](https://www.openui.com) limits the model to the cards defined in `frontend/src/chat-schema.ts`. After editing that file, run `npm run prompt` inside `frontend` to update `backend/app/chat_prompt.txt`. The build fails if they differ. `frontend/.npmrc` turns off package install scripts because OpenUI’s script reports usage.
 
 ## Governance and evidence
 
@@ -101,4 +101,4 @@ FastAPI writes investigation snapshots, logs and evidence to `.data/investigatio
 
 [Architecture](docs/architecture.md) · [Reference repositories and licenses](docs/repository-review.md) · [Hack-mas submission and demo script](docs/hackmas.md)
 
-Original project code is [MIT licensed](LICENSE). SmoothUI components are distributed with their MIT notices for the [tabs](frontend/src/components/tabs/LICENSE) and the [chat and landing page](frontend/src/components/smoothui/LICENSE). Other dependencies retain their package licenses. The demo illustration was generated for this project.
+Original project code is [MIT licensed](LICENSE). SmoothUI components are distributed with their MIT notices for the [tabs](frontend/src/components/tabs/LICENSE) and the [chat, charts and landing page](frontend/src/components/smoothui/LICENSE). Other dependencies retain their package licenses. The demo illustration was generated for this project.

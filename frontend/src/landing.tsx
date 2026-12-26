@@ -235,7 +235,7 @@ function Landing() {
     <main id="top">
       <section className="wrap intro">
         <div><TypeScanner className="hero-scan"><h1><span>Patch the vulnerability.</span> <span>Keep the permissions.</span></h1></TypeScanner>
-          <p>AgentPatchGate tests security updates for AI assistants. It checks that the vulnerability is gone, and that the assistant can’t do anything it couldn’t do before.</p>
+          <p>AgentPatchGate tests security updates for your codebase.</p>
           <div className="cta"><Primary /><a className="button" href="#how-it-works">See how it works <ArrowDown size={16} /></a></div></div>
         <GateArt />
       </section>

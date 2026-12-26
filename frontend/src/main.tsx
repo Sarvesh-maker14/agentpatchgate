@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Activity, ArrowRight, Bug, CheckCircle2, ChevronRight, CircleDashed, CircleX, Clock3, Code2, Database, Download, GitBranch, GitCompareArrows, Info, LayoutGrid, LoaderCircle, MessageSquare, Moon, Play, Plus, ShieldCheck, ShieldAlert, Sun, Terminal, X } from 'lucide-react'
 import { TabsRoot, TabsList, TabsTab, TabsIndicator } from './components/tabs'
@@ -10,6 +10,7 @@ import './style.css'
 
 const nav = { Overview: LayoutGrid, Chat: MessageSquare, Investigations: Activity, Comparison: GitCompareArrows, Governance: ShieldCheck }
 const pages = Object.keys(nav) as Page[]
+const OverviewCharts = lazy(() => import('./charts').then(m => ({ default: m.OverviewCharts })))
 type Selection = { run: Run; finding: Finding }
 
 function Status({ run, selected }: { run: Run; selected?: string }) {
@@ -67,6 +68,7 @@ function Overview({ runs, open, demo, policy }: { runs: Run[]; open: (r: Run) =>
     <div className="metrics panel">{metrics.map(({ name, value, icon: Icon, color }) => <div key={name}>
       <div className="metric-label"><Icon className={color} size={17} />{name}</div><strong>{value}</strong>
     </div>)}</div>
+    <Suspense fallback={null}><OverviewCharts repos={[...repos.values()]} runs={runs} /></Suspense>
     <History runs={runs} open={open} all={false} />
     {repos.size > 0 && <section><div className="section-title"><h2>Repositories</h2></div>
       <div className="panel">{[...repos.values()].map(r => <button key={r.id} className="repo-row" onClick={() => open(r)}>
