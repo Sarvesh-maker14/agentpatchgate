@@ -100,6 +100,16 @@ def test_persistence_sse_and_cancellation(monkeypatch, tmp_path):
         assert client.get(path).json()["status"] == "cancelled"
 
 
+def test_missing_lockfile_is_explained(monkeypatch):
+    async def no_files(self):
+        return "sha256:empty"
+
+    monkeypatch.setattr(Investigation, "source", no_files)
+    report = {"id": "test", "request": Request().model_dump(), "baseline": {}, "candidates": []}
+    with pytest.raises(EvidenceUnavailable, match="package-lock.json"):
+        asyncio.run(Investigation(report, parse(DEFAULT_POLICY.read_text()), lambda *_: None).run())
+
+
 def test_sprites_contract(monkeypatch):
     monkeypatch.setenv("SPRITES_CONNECTOR_SPRITE", "control")
     requests = []

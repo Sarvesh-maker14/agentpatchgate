@@ -265,7 +265,10 @@ class Investigation:
         baseline = self.report["baseline"]
         baseline["commit"] = await self.source()
         self.log(f"Source {baseline['commit']}")
-        original = await self.snapshot()
+        try:
+            original = await self.snapshot()
+        except (EvidenceUnavailable, FileNotFoundError) as exc:
+            raise EvidenceUnavailable("Could not read " + " and ".join(self.files) + " from the repository root") from exc
         manifest = json.loads(original["package.json"])
         baseline["scan"] = await scan(manifest, json.loads(original["package-lock.json"]), self.log)
         if self.request.scan_only:

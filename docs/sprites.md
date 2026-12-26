@@ -5,7 +5,17 @@ The backend uses the [Sprites 2 HTTP API](https://docs.fly.io/sprites/api/2026-1
 ## Configure the control Sprite
 
 1. Sign in to Fly.io and use a Sprites 2 organization. Install [flyctl](https://docs.fly.io/sprites/quickstart). Create a new control Sprite with `fly sprites create -o YOUR_ORG patchgate-control --skip-console`.
-2. In the Fly dashboard, authorize the GitHub connector for a repository you can read. Under **Sprite access**, grant access only to `patchgate-control`, then save. Fly treats a prefilled Sprite name as a prefix. Use read-only repository metadata and pull request permissions. Where the connector policy allows it, limit the gateway to GET requests for the chosen repository’s `/repos/OWNER/REPO` and `/repos/OWNER/REPO/pulls/*` paths. Exclude all `apg-*` workers and any other connector grants. The control Sprite must not use the `apg-` prefix, or that exclusion would block it too. [Connector setup](https://docs.fly.io/sprites/sprites-2/connectors)
+2. In the Fly dashboard, open **Sandboxes**, then **Connectors**, then **GitHub**. Set **Name prefix** to `patchgate-control` and continue to GitHub. The control Sprite must not use the `apg-` prefix, because `apg-*` workers run repository code and must have no connector access. [Connector setup](https://docs.fly.io/sprites/sprites-2/connectors)
+
+   The default GitHub grant includes the broad `repo` scope, so restrict the gateway paths before creating the control Sprite in step 1. The dashboard cannot edit paths. Use the [connector API](https://docs.fly.io/sprites/api/connectors/update-a-connector.md), with the connection ID from `GET /v1/oauth/connections`:
+
+   ```sh
+   curl -X PUT "https://api.sprites.dev/v1/oauth/connections/CONNECTION_ID" \
+     -H "Authorization: Bearer $SPRITES_TOKEN" -H "Content-Type: application/json" \
+     -d '{"access_policy":{"name_prefix":"patchgate-control","allowed_endpoints":["/repos/OWNER/REPO"]}}'
+   ```
+
+   Send the whole policy each time and read it back. To test pull requests, also allow `/repos/OWNER/REPO/pulls/*`. The documented policy has no HTTP method setting, so an allowed path is not read-only if the connected account can write to that repository. A public repository the account cannot write to avoids this for the demo.
 3. Run `fly sprites connectors find github -s patchgate-control --json`. Confirm the match is `connected`. The backend runs `sprite-env connectors find github` and uses the returned gateway URL. The gateway supplies GitHub credentials. The backend extracts only the repository name and default branch, or the PR base and head SHAs.
 4. Create a Sprites organization token from the dashboard. When available, restrict it to the control Sprite and ephemeral workers with the necessary create, exec, checkpoint, restore, network-policy and destroy privileges. [Scoped tokens](https://docs.fly.io/sprites/sprites-2/scoped-tokens)
 5. Copy `.env.example` to `.env` in the project root. Set `SPRITES_TOKEN` to the Sprites token, `SPRITES_CONNECTOR_SPRITE` to `patchgate-control` and `SPRITES_DEMO_REPO` to the authorized public `owner/repository` used for the demo’s read-only connector check. Keep the token in the controller environment. Restart FastAPI.
@@ -19,4 +29,14 @@ If the controller loses connectivity or is killed, inspect `fly sprites list` an
 
 ## Verification status
 
-The actual Fly organization returned an empty connector list. GitHub authorization and the connector-enabled end-to-end path remain pending. The automated contract test exercises the connector call and PR SHA handling with an HTTP mock. Separate live worker tests, run without the connector lookup, verified provisioning, network policy, command streaming, checkpoint restoration and deletion. One of them ran the full bundled demo on a worker. It rejected the simulated candidate and approved the corrected one, matching the local run. The live worker used Node 26.10.0 and npm 11.19.1.
+Tested on December 26, 2026 with a live GitHub connector limited to `/repos/superfly/sprites-docs`.
+
+| Check | Result |
+| --- | --- |
+| Gateway access from the control Sprite | The allowed path returned 200. Another repository, issues and account paths returned 403. |
+| Bundled demo started from the UI | Simulated candidate rejected, corrected candidate approved |
+| Cancellation during `npm ci` | Run marked cancelled with REVIEW REQUIRED |
+| Public GitHub checkout | Connector lookup and checkout worked. The run stopped because that repository has no npm lockfile. |
+| Worker cleanup | All three workers returned 404 afterwards |
+
+Not yet run live: a completed scan of a GitHub repository, and a pull request investigation. The automated contract test covers PR metadata with an HTTP mock.
