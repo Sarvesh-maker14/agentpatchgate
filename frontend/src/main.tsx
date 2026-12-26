@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Activity, ArrowRight, Bug, CheckCircle2, ChevronRight, CircleDashed, CircleX, Clock3, Code2, Database, Download, GitBranch, GitCompareArrows, LayoutGrid, LoaderCircle, Moon, Play, Plus, ShieldCheck, ShieldAlert, Sun, Terminal, X } from 'lucide-react'
+import { Activity, ArrowRight, Bug, CheckCircle2, ChevronRight, CircleDashed, CircleX, Clock3, Code2, Database, Download, GitBranch, GitCompareArrows, Info, LayoutGrid, LoaderCircle, Moon, Play, Plus, ShieldCheck, ShieldAlert, Sun, Terminal, X } from 'lucide-react'
 import { TabsRoot, TabsList, TabsTab, TabsIndicator } from './components/tabs'
 import { Button } from './components/button'
 import { api, alias, date, repoLabel, type Run, type Page, type Finding } from './types'
@@ -162,6 +162,7 @@ function App() {
       </TabsRoot>
       <div className="actions head-actions">
         <small className="environment"><i />{configured ? 'Sprites ready' : 'Local mode'}</small>
+        <a href="/" className="button icon" aria-label="How it works" title="How it works"><Info size={17} /></a>
         <Button aria-label="Toggle theme" className="icon" onClick={() => setLight(!light)}>{light ? <Moon size={17} /> : <Sun size={17} />}</Button>
         <Button className="primary" onClick={() => setModal(true)}><Plus size={17} />New investigation</Button>
       </div>

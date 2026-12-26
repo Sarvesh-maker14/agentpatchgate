@@ -4,5 +4,6 @@ __pycache__/
 .pytest_cache/
 node_modules/
 dist/
+dist-landing/
 *.tsbuildinfo
 .data/

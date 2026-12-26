@@ -64,7 +64,7 @@ def check(page, url: str, mode: str, timeout: int):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("browser", nargs="?", help="path to a Chromium-based browser")
-    parser.add_argument("--url", default="http://127.0.0.1:5173/")
+    parser.add_argument("--url", default="http://127.0.0.1:5173/app/")
     parser.add_argument("--mode", choices=("local", "sprite"), default="local")
     args = parser.parse_args()
     SHOTS.mkdir(exist_ok=True)

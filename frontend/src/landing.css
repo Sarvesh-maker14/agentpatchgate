@@ -1,0 +1,127 @@
+html { scroll-behavior: smooth }
+.landing { --bar: 68px; --steps: 54px; overflow-x: clip; font-size: 16px }
+.landing .wrap { width: min(1240px, 90%); margin-inline: auto }
+.landing main { width: auto; padding: 0 }
+.landing h1, .landing h2 { font-weight: 560; letter-spacing: -.045em; text-wrap: balance }
+.landing .button { font-size: 14px; padding: 11px 17px }
+.landing .button.icon { padding: 10px }
+.landing .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 32px }
+
+.landing header { position: sticky; top: 0; z-index: 20; background: var(--bg); border: 0 }
+.landing .bar { display: flex; align-items: center; gap: 36px; height: var(--bar) }
+.landing .brand { color: var(--text) }
+.landing .bar-link { color: var(--muted); font-size: 14px }
+.landing .bar-link:hover { color: var(--text) }
+.landing .bar-actions { margin-left: auto; display: flex; gap: 8px }
+.landing .bar-actions .primary { padding: 9px 14px }
+
+.landing .intro { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 48px; align-items: center; min-height: min(660px, calc(100vh - var(--bar))) }
+.landing h1 { font-size: clamp(36px, 4.15vw, 58px); line-height: 1.08 }
+.landing h1 span { display: block }
+.landing .intro p { font-size: 18px; max-width: 33em; margin-top: 24px }
+.gate-art { width: 100%; align-self: end; display: block }
+.gate-art .lane { stroke: var(--line); stroke-width: 1.5 }
+.gate-art .settled { fill: var(--green) }
+.gate-art .traveller { fill: var(--accent); animation: pass 6.5s linear infinite }
+@keyframes pass {
+  0% { y: -40px; fill: var(--accent) }
+  50% { y: 258px; fill: var(--accent) }
+  56% { y: 296px; fill: var(--green) }
+  88% { opacity: 1 }
+  92%, 100% { y: var(--end); fill: var(--green); opacity: 0 }
+}
+.gate-art .held { fill: var(--red) }
+.gate-art .gate-line { fill: var(--text) }
+.gate-art .tag { fill: var(--panel); stroke: var(--red) }
+.gate-art .tag-title { fill: var(--red); font-size: 12.5px; font-weight: 600 }
+.gate-art .tag-text { fill: var(--text); font-family: var(--mono); font-size: 11.5px }
+
+.landing .problem { background: var(--panel); border-block: 1px solid var(--line) }
+.landing .problem .wrap { display: grid; grid-template-columns: 1.25fr 1fr; gap: 72px; padding-block: 76px }
+.landing .problem h2 { font-size: clamp(24px, 2.5vw, 34px); line-height: 1.22 }
+.landing .problem p { margin: 4px 0 0; font-size: 17px }
+
+.landing .how { padding: 150px 0 84px; scroll-margin-top: 0 }
+.landing .fill-heading { font-size: clamp(34px, 5vw, 66px); line-height: 1.08; text-align: center; max-width: 15em; margin: auto }
+
+.step-bar { position: sticky; top: var(--bar); z-index: 10; background: var(--bg); border-block: 1px solid var(--line) }
+.step-bar ol { position: relative; display: flex; justify-content: safe center; gap: 8px; height: var(--steps); overflow-x: auto; scrollbar-width: none }
+.step-bar li { display: flex }
+.step-bar a { display: flex; align-items: center; gap: 8px; padding-inline: 18px; color: var(--muted); font-size: 14px; font-weight: 520; white-space: nowrap }
+.step-bar a:focus-visible { outline-offset: -4px }
+.step-bar a:hover { color: var(--text) }
+.step-bar a[aria-current] { color: var(--accent); box-shadow: inset 0 -2px var(--accent) }
+
+.step { width: min(1240px, 90%); margin-inline: auto; padding-block: 18px; display: grid; grid-template-columns: 1fr 1.1fr; align-items: center; scroll-margin-top: calc(var(--bar) + var(--steps)) }
+.step-copy { padding: 40px 72px 40px 0; max-width: 540px }
+.step:nth-of-type(even) .step-copy { order: 2; padding: 40px 0 40px 72px }
+.landing .step h3 { display: block; font-size: clamp(25px, 2.4vw, 33px); font-weight: 560; line-height: 1.18; margin: 0; text-wrap: balance }
+.step-copy p { font-size: 17px; margin-top: 16px }
+.step-visual { min-height: 500px; padding: 44px clamp(16px, 4vw, 52px) 18px; background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 43px) var(--panel); display: grid; grid-template-rows: 1fr auto; align-items: center }
+.step-visual figcaption { color: var(--muted); font-size: 12px; margin-top: 26px; justify-self: start; background: var(--panel); padding: 2px 8px 2px 0 }
+.card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 14px; min-width: 0 }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; background: var(--raised); font-weight: 550 }
+.card .mono { font-size: 13px }
+.card-row { display: flex; gap: 14px; align-items: center; padding: 13px 20px; border-top: 1px solid var(--line) }
+.card-row.check { gap: 10px }
+.card-row small { display: block; margin-top: 3px; font-size: 13px }
+.chip { font-size: 12px; font-weight: 600; width: 76px; flex-shrink: 0; text-align: center; padding: 4px 0; border-radius: 6px; background: color-mix(in srgb, currentColor 11%, transparent) }
+.mini-diff { padding: 18px 20px; line-height: 1.9; overflow-wrap: anywhere }
+.policy-table { font-size: 13px }
+.policy-table th, .policy-table td { white-space: normal; padding: 14px 16px }
+.policy-table .mono { font-size: 12.5px }
+.policy-table .inline { gap: 6px }
+.policy-table .violation td { background: color-mix(in srgb, var(--red) 11%, transparent); font-weight: 600 }
+.policy-table .violation td:last-child { color: var(--red) }
+.card:has(.verdicts) { background: none; border: 0; border-radius: 0; overflow: visible }
+.verdicts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px }
+.verdict-card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 20px }
+.verdict-card.rejected { border-color: var(--red) }
+.verdict-card.approved { border-color: var(--green) }
+.verdict-card h4 { font-weight: 600; font-size: 15px }
+.verdict-card dl { margin: 18px 0 22px; display: grid; gap: 14px }
+.verdict-card dt { color: var(--muted); font-size: 12.5px }
+.verdict-card dd { display: flex; gap: 6px; align-items: center; margin-top: 3px }
+.verdict-card strong { font-size: 21px; font-weight: 650; letter-spacing: -.02em }
+
+.landing .features { padding-block: 130px }
+.landing .features h2 { font-size: clamp(30px, 3.6vw, 48px) }
+.features > div { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 44px; border-top: 1px solid var(--line) }
+.features article { padding: 28px 28px 0 0 }
+.features svg { color: var(--accent) }
+.landing .features h3 { font-size: 17px; margin: 18px 0 0; letter-spacing: -.02em }
+.features p { font-size: 15px }
+.landing .closing { background: var(--panel); border-block: 1px solid var(--line); text-align: center }
+.landing .closing .wrap { padding-block: 104px }
+.landing .closing h2 { font-size: clamp(32px, 4.6vw, 60px); line-height: 1.08; max-width: 12em; margin: auto }
+.landing .closing .cta { justify-content: center }
+.landing footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-block: 28px; color: var(--muted); font-size: 13px }
+
+@media (max-width: 1000px) {
+  .landing .intro { grid-template-columns: 1fr; gap: 28px; padding-top: 48px }
+  .gate-art { max-width: 520px; margin-inline: auto }
+  .landing .problem .wrap { grid-template-columns: 1fr; gap: 20px; padding-block: 56px }
+  .landing .how { padding: 100px 0 60px }
+  .step { grid-template-columns: 1fr; padding-block: 0 36px }
+  .step-copy, .step:nth-of-type(even) .step-copy { order: 0; padding: 40px 0 28px }
+  .step-visual { min-height: 0 }
+  .landing .features { padding-block: 84px }
+  .features > div { grid-template-columns: 1fr 1fr }
+}
+@media (max-width: 560px) {
+  .landing .bar { gap: 12px }
+  .landing .bar-link { display: none }
+  .landing .bar-actions { gap: 0 }
+  .landing .brand { font-size: 16px }
+  .landing .intro p { font-size: 17px }
+  .step-bar ol { justify-content: flex-start }
+  .step-visual { margin-inline: -5.5%; padding: 28px 5.5% 14px }
+  .policy-table th, .policy-table td { padding: 12px 9px }
+  .policy-table { font-size: 12px }
+  .policy-table .mono { font-size: 11.5px }
+  .verdict-card { padding: 16px 14px }
+  .verdict-card strong { font-size: 18px }
+  .features > div { grid-template-columns: 1fr }
+  .features article { padding-right: 0 }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } }

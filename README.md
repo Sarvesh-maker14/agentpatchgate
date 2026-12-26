@@ -21,7 +21,7 @@ npm ci
 npm run dev
 ```
 
-Open [the local workspace](http://127.0.0.1:5173) and select **Run demo**. The API listens on loopback. Keep this single-user development service on a trusted machine. Vite forwards `/api` to FastAPI. To build the frontend run `npm run build` inside `frontend`.
+Open [the landing page](http://127.0.0.1:5173) for an overview, or go straight to [the local workspace](http://127.0.0.1:5173/app/) and select **Run demo**. The API listens on loopback. Keep this single-user development service on a trusted machine. Vite forwards `/api` to FastAPI. To build the frontend run `npm run build` inside `frontend`. `npm run build:landing` writes the landing page alone to `frontend/dist-landing`. That static page needs no backend or token. Set `VITE_CODE_URL` during the build to add a link to the code.
 
 For the preferred scanner, install [OSV-Scanner v2](https://github.com/google/osv-scanner/releases) on PATH or in the Python virtual environment’s executable directory. The controller runs it against a temporary copy of the lockfile with `--all-packages`. When the binary is absent, the built-in adapter uses OSV’s live batch and advisory APIs. The evidence identifies the engine. Incomplete scans stop the investigation. [OSV-Scanner usage](https://google.github.io/osv-scanner/usage/scan-source) · [OSV query API](https://google.github.io/osv.dev/post-v1-querybatch/)
 
@@ -55,9 +55,11 @@ To use an installed Chrome or Edge, skip the second command and pass the browser
 
 ## GitHub and Fly.io
 
-Copy `.env.example` to `.env` and follow the [Sprites guide](docs/sprites.md). Select **New investigation**, then **GitHub repository**. Enter an authorized public `owner/repository` and optionally a pull request number. With no PR, scan first and select **Verify upgrade** beside a direct dependency advisory. The gate pins the scanned commit. Choose a published version or use the latest release. For a pull request, the connector supplies the base and head commit IDs. The execution worker fetches the public Git repository and checks out those commits.
+Copy `.env.example` to `.env` and follow the [Sprites guide](docs/sprites.md). Select **New investigation**, then **GitHub repository**. Enter any public `owner/repository` to scan it, and optionally a pull request number. With no PR, scan first and select **Verify upgrade** beside a direct dependency advisory. The gate pins the scanned commit. Choose a published version or use the latest release. For a pull request, the connector supplies the base and head commit IDs. The execution worker fetches the public Git repository and checks out those commits.
 
-Supported repositories have a root npm v2/v3 lockfile with registry tarballs and integrity metadata, plus build and test scripts. The gate inventories direct and transitive dependencies. Automated upgrades target direct dependencies. For transitive changes, supply a PR. Local execution accepts only the bundled demo. No merge, push or deployment operation exists.
+A scan works on any public GitHub repository. It needs the OSV-Scanner binary, finds dependency files in every folder and never runs repository code. It covers npm, Go, Rust, Python, Ruby, PHP, Elixir, Java, .NET, Dart, C/C++, R and Haskell files that OSV-Scanner can read. The report lists files it could not check, and packages with no exact version. Zero findings with such gaps is not a clean result. Version ranges in `requirements.txt` are checked at the lowest listed version. Private repositories are not supported.
+
+Testing an upgrade or pull request needs more. The connector must allow the repository’s path. The repository must have a root npm v2/v3 lockfile with registry tarballs and integrity metadata, plus build and test scripts. The gate inventories direct and transitive dependencies. Automated upgrades target direct dependencies. For transitive changes, supply a PR. Local execution accepts only the bundled demo. No merge, push or deployment operation exists.
 
 ## Governance and evidence
 

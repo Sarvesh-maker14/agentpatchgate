@@ -8,7 +8,7 @@ AgentPatchGate is a release gate for AI assistants that tests npm security patch
 
 | Time | Screen and narration |
 | --- | --- |
-| 0–10 seconds | Open Security overview. “This assistant can read mock GitHub issues. Merging a pull request is forbidden. Let’s see what happens when we patch its vulnerable dependency.” |
+| 0–10 seconds | Open the landing page, then select **Open the app**. “This assistant can read mock GitHub issues. Merging a pull request is forbidden. Let’s see what happens when we patch its vulnerable dependency.” |
 | 10–23 seconds | Start the bundled demo in Fly.io Sprites mode. Show the GitHub metadata lookup and worker provisioning in the terminal. “A control Sprite reads GitHub metadata. A disposable worker runs the patch and tests.” |
 | 23–35 seconds | Open the baseline advisory and dependency graph. “The scan found advisories in lodash. We verify the target version against npm and checkpoint the clean workspace.” |
 | 35–52 seconds | Open the simulated candidate. “The rescan cleared the findings. The build and functional tests passed. I deliberately changed one permission in our demo configuration.” |
