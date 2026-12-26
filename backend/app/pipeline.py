@@ -11,6 +11,7 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from . import checks
 from .discover import PATTERNS, discover
 from .governance import Policy, fingerprint, permission_diff, probe
 from .runners import EvidenceUnavailable, LocalRunner, SpriteRunner, SpritesAPI, must
@@ -36,6 +37,7 @@ class Request(BaseModel):
     commit: str | None = Field(default=None, pattern="^[a-f0-9]{40}$")
     entry: str | None = Field(default=None, pattern=r"^(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.[cm]?js$", max_length=100)
     scan_only: bool = False
+    checks: bool = True
     policy: str = Field(default_factory=lambda: DEFAULT_POLICY.read_text(encoding="utf-8"), max_length=16384)
 
     @model_validator(mode="after")
@@ -194,6 +196,7 @@ class Investigation:
         self.entry = "server.mjs" if self.demo else self.request.entry
         self.files = ["package.json", "package-lock.json"] + (["capabilities.json"] if self.demo else [])
         self.stage = "Discovery"
+        self.sbom = ""
 
     def log(self, message: str):
         self.publish(self.stage, message)
@@ -309,12 +312,41 @@ class Investigation:
                 if api:
                     await api.client.aclose()
 
+    async def extra_checks(self, problems: dict[str, str]) -> list[dict]:
+        """Report secrets, unsafe settings and code issues. A problem here never loses the dependency results."""
+        reason = await checks.full_source(self.runner, self.log)
+        if not reason:
+            try:
+                await self.runner.network([])
+            except checks.FAILURES:
+                reason = "The network could not be closed first."
+        if reason:
+            self.log("Other checks did not run. " + reason)
+            results = [checks.skipped(tool, reason) for tool in checks.TOOLS]
+        else:
+            self.log("Network closed for the other checks")
+            results = await checks.run_checks(self.runner, problems, self.log)
+            if not problems["trivy"]:
+                try:
+                    self.sbom, count = await checks.sbom(self.runner, self.request.repo, self.report["baseline"]["commit"])
+                    self.report["baseline"]["sbom"] = count
+                except checks.FAILURES:
+                    self.log("No SBOM is available for this scan")
+        self.log("Checks finished")
+        return results
+
     async def workflow(self):
         baseline = self.report["baseline"]
+        extra = self.request.checks and self.request.scan_only and not self.demo
+        if extra:
+            problems = await checks.install(self.runner, self.log)
+            await self.runner.network(self.runner.repository_rules(self.request.repo))
         baseline["commit"] = await self.source()
         self.log(f"Source {baseline['commit']}")
         if self.request.scan_only and not self.demo:
             baseline["scan"] = await discover(self.runner, self.log)
+            if extra:
+                baseline["checks"] = await self.extra_checks(problems)
             return
         try:
             original = await self.snapshot()

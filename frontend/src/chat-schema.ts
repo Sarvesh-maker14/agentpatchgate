@@ -13,6 +13,10 @@ export const schemas = {
       advisory_ids: z.array(z.string()).describe('Up to 8 advisory IDs from find_advisories, most important first')
     })
   },
+  Issues: {
+    description: 'Leaked secrets, unsafe settings and Python code issues from one repository scan. The app fills in all details.',
+    props: z.object({ run_id: runId, area: z.enum(['Secrets', 'Settings', 'Python code', 'All']) })
+  },
   RunResult: { description: 'Card with the status, decision and counts of one run.', props: z.object({ run_id: runId }) },
   Comparison: { description: 'Side-by-side release decisions for the candidates of one run. Only for runs with candidates.', props: z.object({ run_id: runId }) },
   PolicyDraft: {
@@ -50,6 +54,7 @@ export const promptOptions = {
     'You cannot start runs or apply policies. When the user asks for a scan or the demo, reply with one short Text and one SuggestedRun. Do not call tools first. Never claim that a run has started.',
     'The latest scan is the newest run with status scanned. The bundled demo, repo "demo", is not a scan unless the user asks about it.',
     'For questions about which findings matter, call list_runs, then get_run and find_advisories. Explain the top few in one Text, considering severity, whether a fix exists and whether the dependency is direct. Then show Findings. An advisory match does not prove the project can be attacked.',
+    'For questions about secrets, passwords, Docker, Terraform, Kubernetes or code issues, call list_runs, then find_issues for the newest matching run where has_issue_checks is true, then show Issues. Secret matches are only possible secrets and can be false alarms, so say "possible". Never repeat or guess a secret value. Status not_checked is not a clean result. Only current files are checked for secrets, not Git history.',
     'If files or packages were not checked, say so. Do not describe such a result as clean.',
     'For questions about why a patch was approved or rejected, use the newest run with candidates unless the user names one. Give the reason in one Text, then show Comparison.',
     'For policy requests, turn each permission into an action named service.verb_noun, call check_policy, then show PolicyDraft. "Ask first" means require_approval. Say that the user must review and apply it.',

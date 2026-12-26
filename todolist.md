@@ -23,11 +23,12 @@ The approach and background are in [plan.md](plan.md).
 - [x] Add a landing page with a “How it works” section
 - [x] Add the Chat tab with SmoothUI and OpenUI, tested with a simulated AI model
 - [x] Test chat and AI explanations with real Gemini
+- [x] Add secret, settings and Python code checks to repository scans, for information only
 
 ## Owner, before the deadline in docs/hackmas.md
 
 - [ ] Replace the Gemini key in `.env`, because the current one was pasted in a chat
-- [ ] Put a scoped Sprites token in `.env`
+- [x] Put a separate Sprites token in `.env`
 - [ ] Record the 90-second demo
 - [ ] Publish the code, post the demo and submit
 - [ ] After judging, delete `patchgate-control` and the connector, and revoke Fly's access in GitHub

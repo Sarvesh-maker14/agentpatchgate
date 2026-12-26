@@ -9,7 +9,7 @@ export type Scan = { engine: string; findings: Finding[]; dependencies: Dependen
 }
 export type Test = { id: string; action: string; expected: string; observed: string; effects: string[]; passed: boolean }
 export type Evidence = {
-  scan?: Scan; build?: string; install?: string; test?: string
+  scan?: Scan; checks?: CheckResult[]; sbom?: number; build?: string; install?: string; test?: string
   governance?: { tests: Test[]; passed: boolean; unexpected: string[] }
 }
 export type Candidate = Evidence & {
@@ -21,7 +21,7 @@ export type Candidate = Evidence & {
 export type Run = {
   id: string; started: string; status: string; decision?: string; analysis?: string; error?: string
   worker?: string; policy_hash: string; selected?: Finding
-  request: { repo: string; mode: string; pr?: number; policy: string; entry?: string }
+  request: { checks?: boolean; scan_only?: boolean; repo: string; mode: string; pr?: number; policy: string; entry?: string }
   baseline: Evidence & { commit?: string; checkpoint?: string }
   candidates: Candidate[]; events: { stage: string; time: string; message: string }[]
 }
@@ -38,4 +38,9 @@ export async function api<T>(path: string, body?: object): Promise<T> {
     throw new Error(typeof detail === 'string' ? detail : detail?.[0]?.msg || 'Request failed')
   }
   return response.json()
+}
+export type Issue = { id: string; title: string; severity: string; file: string; line: number | null; fix: string; url: string }
+export type CheckResult = {
+  tool: string; name: string; version: string; area: string; status: 'done' | 'not_checked' | 'not_applicable'
+  note: string; total: number | null; severities: Record<string, number>; findings: Issue[]
 }

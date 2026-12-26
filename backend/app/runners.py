@@ -163,23 +163,43 @@ class SpriteRunner:
         metadata.raise_for_status()
         if metadata.json().get("backend") != "sprites_2":
             raise EvidenceUnavailable("A Sprites 2 worker is required")
-        policy = {"rules": [{"action": "allow", "domain": "registry.npmjs.org", "methods": ["GET", "HEAD"]}]}
-        if repo != "demo":
-            policy["rules"].append({"action": "allow", "domain": "github.com", "methods": ["GET", "POST"],
-                                    "paths": [f"/{repo}.git/info/refs", f"/{repo}.git/git-upload-pack"]})
-        await self.api.operation(f"sprites/{self.name}/policy/network", policy)
+        await self.network(self.repository_rules(repo))
         connector = await self.api.execute(self.name, ["sprite-env", "connectors", "find", "github"])
         if json.loads(await must(connector)).get("match") not in ("none", "available", "restricted"):
             raise EvidenceUnavailable("The execution Sprite must have no GitHub connector access")
         await must(await self.api.execute(self.name, ["mkdir", "-p", self.work]))
+
+    @staticmethod
+    def repository_rules(repo: str) -> list[dict]:
+        rules = [{"action": "allow", "domain": "registry.npmjs.org", "methods": ["GET", "HEAD"]}]
+        if repo != "demo":
+            rules.append({"action": "allow", "domain": "github.com", "methods": ["GET", "POST"],
+                          "paths": [f"/{repo}.git/info/refs", f"/{repo}.git/git-upload-pack"]})
+        return rules
+
+    async def network(self, rules: list[dict]):
+        """Replace the outbound rules. With no rules given, everything is blocked."""
+        rules = rules or [{"action": "deny", "domain": "*"}]
+        for attempt in range(5):
+            try:
+                await self.api.operation(f"sprites/{self.name}/policy/network", {"rules": rules})
+                return
+            except httpx.HTTPStatusError as exc:
+                # Fly.io answers 409 while the Sprite is changing state.
+                if exc.response.status_code != 409 or attempt == 4:
+                    raise
+                await asyncio.sleep(2)
 
     async def run(self, argv: list[str], *, visible: bool = True, timeout: int = 180) -> Result:
         return await self.api.execute(self.name, argv, self.log if visible else None,
                                       directory=self.work, timeout=timeout)
 
     async def write(self, name: str, data: bytes):
-        script = "import base64,sys; from pathlib import Path; Path(sys.argv[1]).write_bytes(base64.b64decode(sys.argv[2]))"
-        await must(await self.run(["python3", "-c", script, name, base64.b64encode(data).decode()], visible=False))
+        # Fly.io limits the length of one argument, so larger files arrive in parts.
+        script = "import base64,sys; open(sys.argv[1],sys.argv[2]).write(base64.b64decode(sys.argv[3]))"
+        for start in range(0, len(data) or 1, 4000):
+            part = base64.b64encode(data[start:start + 4000]).decode()
+            await must(await self.run(["python3", "-c", script, name, "ab" if start else "wb", part], visible=False))
 
     async def read(self, name: str) -> str:
         return await must(await self.run(["cat", name], visible=False))

@@ -157,7 +157,7 @@ function Steps() {
 }
 
 const features = [
-  { icon: PackageCheck, title: 'Scans 13 ecosystems', text: 'Including npm, Go, Rust, Python, Ruby and Java, in any public GitHub repository. Upgrade testing currently covers npm.' },
+  { icon: PackageCheck, title: 'Scans 13 ecosystems', text: 'Including npm, Go, Rust, Python, Ruby and Java, in any public GitHub repository. It also looks for leaked secrets, unsafe settings and Python code issues. Upgrade testing currently covers npm.' },
   { icon: FlaskConical, title: 'Keeps untrusted code away', text: 'Code from GitHub repositories runs only in temporary Fly.io Sprites, which cannot use your GitHub connection.' },
   { icon: FileCheck2, title: 'Shows its evidence', text: 'Download the patch, test results, permission checks and full log as JSON or Markdown.' },
   { icon: GitMerge, title: 'Leaves the release to you', text: 'It has no merge, push or deploy operation. You get a decision and the reasons for it.' }

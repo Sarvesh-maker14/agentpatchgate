@@ -59,6 +59,16 @@ Copy `.env.example` to `.env` and follow the [Sprites guide](docs/sprites.md). S
 
 A scan works on any public GitHub repository. It needs the OSV-Scanner binary, finds dependency files in every folder and never runs repository code. It covers npm, Go, Rust, Python, Ruby, PHP, Elixir, Java, .NET, Dart, C/C++, R and Haskell files that OSV-Scanner can read. The report lists files it could not check, and packages with no exact version. Zero findings with such gaps is not a clean result. Version ranges in `requirements.txt` are checked at the lowest listed version. Private repositories are not supported.
 
+A scan also runs three more checks unless you untick them. They add about ten seconds on a small repository.
+
+| Check | Tool |
+| --- | --- |
+| Possible leaked keys and passwords in the current files, not Git history | Gitleaks |
+| Unsafe Docker, Terraform and Kubernetes settings, plus a downloadable SBOM | Trivy |
+| Security mistakes in Python code | Bandit |
+
+These findings are for information and never change a release decision. Secret matches can be false alarms, so check each one. Secret values are not saved. Each finding keeps only its rule, file and line. The repository’s own ignore files and “skip this line” comments have no effect. The tools have fixed versions and hashes in `backend/app/checks.py`, and run inside the temporary Sprite with its network closed. Repositories with more than 20,000 files, and tools that fail, are reported as not checked. The bundled demo, upgrades and pull requests do not run these checks.
+
 Testing an upgrade or pull request needs more. The connector must allow the repository’s path. The repository must have a root npm v2/v3 lockfile with registry tarballs and integrity metadata, plus build and test scripts. The gate inventories direct and transitive dependencies. Automated upgrades target direct dependencies. For transitive changes, supply a PR. Local execution accepts only the bundled demo. No merge, push or deployment operation exists.
 
 ## Chat
@@ -71,9 +81,9 @@ APG_LLM_MODEL=gemini-3.5-flash-lite
 APG_LLM_KEY=your-key
 ```
 
-The model can list runs, read a run, look up advisories and check a policy. It cannot start a run, apply a policy or change a decision. Those cards wait for your click. Verdicts and counts on cards come from saved results. The text labeled “AI summary” is written by the model and can be wrong, so check it against the cards.
+The model can list runs, read a run, look up advisories and other findings, and check a policy. It cannot start a run, apply a policy or change a decision. Those cards wait for your click. Verdicts and counts on cards come from saved results. The text labeled “AI summary” is written by the model and can be wrong, so check it against the cards.
 
-Your messages, repository and package names, advisory details and results go to the AI provider. Tokens, connector details, source code and full logs do not. A provider may use free-plan requests to improve its products. Chats are not saved and end when the page reloads.
+Your messages, repository, package and file names, advisory details and results go to the AI provider. Tokens, connector details, source code and full logs do not. A provider may use free-plan requests to improve its products. Chats are not saved and end when the page reloads.
 
 SmoothUI components form the chat, and [OpenUI](https://www.openui.com) limits the model to the cards defined in `frontend/src/chat-schema.ts`. After editing that file, run `npm run prompt` inside `frontend` to update `backend/app/chat_prompt.txt`. The build fails if they differ. `frontend/.npmrc` turns off package install scripts because OpenUI’s script reports usage.
 

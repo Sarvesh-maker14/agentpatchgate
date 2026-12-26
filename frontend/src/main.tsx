@@ -88,7 +88,7 @@ function Launch({ close, start, selection, configured }: {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     start({ repo, mode, pr: pr ? Number(pr) : null, entry: data.get('entry') || null,
-      version: data.get('version') || null, scan_only: !pr && !selection && !demo,
+      version: data.get('version') || null, scan_only: !pr && !selection && !demo, checks: data.has('checks'),
       ...(selection && { advisory: selection.finding.id, package: selection.finding.name,
         commit: demo ? null : selection.run.baseline.commit }) })
   }
@@ -104,6 +104,7 @@ function Launch({ close, start, selection, configured }: {
     </select></label>
     {mode === 'sprite' && !configured && <p className="amber">Configure the Sprite token and GitHub connector in .env first.</p>}
     {!demo && !selection && <label>Pull request number (optional)<input type="number" min={1} value={pr} onChange={e => setPr(e.target.value)} placeholder="Leave blank to scan first" /></label>}
+    {!demo && !selection && !pr && <label className="tick"><input type="checkbox" name="checks" defaultChecked />Also check for secrets, unsafe settings and Python code issues</label>}
     {!demo && <label>MCP stdio entry point (optional)<input name="entry" defaultValue={selection?.run.request.entry} placeholder="dist/server.js" /></label>}
     {selection && <><p>{alias(selection.finding)} · {selection.finding.name} {selection.finding.version}</p>
       <label>Target version<input name="version" placeholder="Latest registry release" /></label></>}

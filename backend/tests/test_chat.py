@@ -72,7 +72,7 @@ def test_split_and_parallel_tool_calls(monkeypatch):
 
 
 def test_tools_only_read(monkeypatch):
-    assert {t["function"]["name"] for t in chat.TOOLS} == {"list_runs", "get_run", "find_advisories", "check_policy"}
+    assert {t["function"]["name"] for t in chat.TOOLS} == {"list_runs", "get_run", "find_advisories", "find_issues", "check_policy"}
     for name in ("create_run", "apply_policy", "__import__"):
         assert use_tool(name, "{}", lambda: [run()])[0] == {"error": "Unknown tool"}
     monkeypatch.setattr(main, "Investigation", lambda *a: pytest.fail("a run started"))
@@ -132,3 +132,18 @@ def test_report_explanation(monkeypatch):
     for bad in ([], ["x"], {"explanation": 1}, {"decision": "APPROVE"}):
         with pytest.raises(ValueError):
             reply(bad)
+
+
+def test_result_cards_need_a_lookup(monkeypatch):
+    invented = sse({"content": 'root = Answer([a, b])\na = Text("No rate limiting")\nb = Issues("run1", "Settings")'})
+    honest = sse({"content": 'root = Answer([b])\nb = Issues("run1", "Settings")'})
+    events, seen = talk(monkeypatch, invented, sse(call("find_issues", {"run_id": "run1"})), honest)
+    assert [e["type"] for e in events] == ["text", "reset", "tool", "tool", "text", "done"]
+    assert "find_issues" in seen[1]["messages"][-1]["content"]
+    verdict = sse({"content": 'root = Answer([a])\na = Comparison("run1")'})
+    events, _ = talk(monkeypatch, sse(call("get_run", {"run_id": "run1"})), verdict)
+    assert [e["type"] for e in events] == ["tool", "tool", "text", "done"]
+    # Reading another kind of result, or another run, is not enough.
+    for wrong in (call("get_run", {"run_id": "run1"}), call("find_issues", {"run_id": "nope"})):
+        events, _ = talk(monkeypatch, sse(wrong), invented)
+        assert events[-1]["type"] == "error" and events[-2]["type"] == "reset"

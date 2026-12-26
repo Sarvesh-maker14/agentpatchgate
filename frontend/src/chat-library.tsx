@@ -5,7 +5,7 @@ import AIApproval from './components/smoothui/ai-approval'
 import AITaskList, { type AITask } from './components/smoothui/ai-task-list'
 import { Button } from './components/button'
 import { buildLibrary } from './chat-schema'
-import { Decision } from './workspace'
+import { Decision, Issues, checkSummary } from './workspace'
 import { alias, api, label, repoLabel, type Run } from './types'
 
 export type ChatHost = {
@@ -26,7 +26,7 @@ function Missing() {
 
 const steps: [string, RegExp][] = [
   ['Look up the repository', /Provisioning/], ['Start a temporary Sprite', /^\$ git init/], ['Download dependency files', /^Found \d+ dependency/],
-  ['Check known vulnerabilities', /advisory matches/], ['Delete the Sprite', /Temporary workspace removed/]
+  ['Check known vulnerabilities', /advisory matches/], ['Check secrets, settings and code', /^Checks finished/], ['Delete the Sprite', /Temporary workspace removed/]
 ]
 const stages = ['Discovery', 'Baseline', 'Remediation', 'Verification', 'Evaluation']
 
@@ -35,10 +35,11 @@ function Progress({ run }: { run: Run }) {
   const finished = run.status !== 'running'
   const failed = finished && !['complete', 'scanned'].includes(run.status)
   const scan = run.request.repo !== 'demo'
-  const reached = scan ? steps.map(([, test]) => run.events.some(e => test.test(e.message)))
+  const wanted = run.request.checks ? steps : steps.filter(s => !s[0].startsWith('Check secrets'))
+  const reached = scan ? wanted.map(([, test]) => run.events.some(e => test.test(e.message)))
     : stages.map((_, i) => finished && !failed || run.events.some(e => stages.indexOf(e.stage) > i))
   const current = reached.lastIndexOf(true) + 1
-  const tasks: AITask[] = (scan ? steps.map(s => s[0]) : stages).map((name, i) => ({
+  const tasks: AITask[] = (scan ? wanted.map(s => s[0]) : stages).map((name, i) => ({
     id: name, label: name, status: i < current ? 'done' : i > current ? 'pending' : failed ? 'failed' : finished ? 'done' : 'running'
   }))
   return <><AITaskList label={(scan ? 'Scan of ' : 'Demo on ') + repoLabel(run)} tasks={tasks} />
@@ -57,6 +58,7 @@ function RunCard({ run }: { run: Run }) {
       <div><dt>Critical</dt><dd>{count(['CRITICAL'])}</dd></div><div><dt>High</dt><dd>{count(['HIGH'])}</dd></div></dl>}
     {scan?.files?.length === 0 ? <p className="amber">Nothing was checked. No readable dependency files were found.</p>
       : gaps > 0 && <p className="amber">{gaps} file(s) or package(s) could not be checked.</p>}
+    {run.baseline.checks?.map(c => <p key={c.tool}>{c.area}: {checkSummary(c)}</p>)}
     <div className="actions"><Button onClick={() => open(run)}>Open report</Button>
       {!!scan?.findings.length && <Button onClick={() => ask(`Which findings in the latest ${repoLabel(run)} run matter most?`)}>Summarize</Button>}</div>
   </div>
@@ -78,6 +80,16 @@ export const library = buildLibrary({
           <td className="mono">{f.name} {f.version}</td><td><span className="chat-inline-label">Fixed in </span>{f.fixes.join(', ') || 'no version listed'}</td></tr>)}</tbody></table></div>
         : <p>No matching advisories in this run.</p>}
       <button className="chat-link" onClick={() => open(run)}>See every advisory <ArrowRight size={14} /></button></div>
+  },
+  Issues: ({ props }) => {
+    const run = useRun(props.run_id)
+    const { open } = useHost()
+    if (!run) return <Missing />
+    const checks = run.baseline.checks?.filter(c => props.area === 'All' || c.area === props.area) || []
+    return <div className="chat-card"><div className="chat-card-head"><strong>{repoLabel(run)}</strong><small>For information only</small></div>
+      {checks.map(c => <Issues key={c.tool} check={c} limit={6} />)}
+      {!checks.length && <p className="amber">These checks were not run for this investigation.</p>}
+      <button className="chat-link" onClick={() => open(run)}>Open the scan <ArrowRight size={14} /></button></div>
   },
   Comparison: ({ props }) => {
     const run = useRun(props.run_id)
@@ -134,7 +146,7 @@ export const library = buildLibrary({
       onDecide={option => {
         if (option.id !== 'start') return
         create(demo ? {} : { repo: props.repo, mode: 'sprite', scan_only: true }).then(r => setId(r.id), e => setError(e.message))
-      }}>{demo ? 'Tests two versions of the same update in a temporary folder.' : 'Reads public dependency files in a temporary Sprite. No repository code runs.'}</AIApproval>
+      }}>{demo ? 'Tests two versions of the same update in a temporary folder.' : 'Reads the public source in a temporary Sprite. No repository code runs.'}</AIApproval>
       {error && <p className="red" role="alert">{error}</p>}</>
   }
 })

@@ -4,7 +4,7 @@ import '@xyflow/react/dist/style.css'
 import { Activity, ArrowRight, Check, ChevronDown, Circle, ExternalLink, GitBranch, LoaderCircle, ShieldCheck, Terminal, X } from 'lucide-react'
 import { TabsRoot, TabsList, TabsTab, TabsIndicator, TabsPanel } from './components/tabs'
 import { Button } from './components/button'
-import { api, alias, date, label, repoLabel, type Candidate, type Evidence, type Finding, type Run, type Scan } from './types'
+import { api, alias, date, label, repoLabel, type Candidate, type CheckResult, type Evidence, type Finding, type Run, type Scan } from './types'
 
 function Result({ status }: { status?: string }) {
   if (!status) return <span className="muted">Pending</span>
@@ -115,6 +115,35 @@ function Verification({ run, candidate }: { run: Run; candidate?: Candidate }) {
   </>
 }
 
+export function checkSummary(c: CheckResult) {
+  if (c.status === 'not_applicable') return 'nothing to check'
+  if (c.status !== 'done') return 'not checked'
+  return c.total ? `${c.total} finding${c.total === 1 ? '' : 's'}` : 'no findings'
+}
+
+export function Issues({ check, limit }: { check: CheckResult; limit: number }) {
+  const [all, setAll] = useState(false)
+  const rows = all ? check.findings : check.findings.slice(0, limit)
+  return <section className="issues">
+    <h3>{check.area} <small>{check.name} {check.version} · {checkSummary(check)}</small></h3>
+    {check.note && <p className={check.status === 'not_applicable' ? '' : 'amber'}>{check.note}</p>}
+    {check.status === 'done' && !check.total && <p>{check.tool === 'gitleaks' ? 'No known secret patterns in the current files. Older commits were not checked.' : 'No known problems in the files this tool can read.'}</p>}
+    {!!rows.length && <ul>{rows.map((f, i) => <li key={i}>
+      <span className={'severity ' + (['CRITICAL', 'HIGH'].includes(f.severity) ? 'red' : 'amber')}>{f.severity[0] + f.severity.slice(1).toLowerCase()}</span>
+      <div><strong>{f.url ? <a href={f.url} target="_blank" rel="noreferrer">{f.title}</a> : f.title}</strong>
+        <small className="mono">{f.file}{f.line ? ':' + f.line : ''}</small>{f.fix && <small>{f.fix}</small>}</div></li>)}</ul>}
+    {!all && check.findings.length > limit && <Button onClick={() => setAll(true)}>Show all {check.findings.length} findings</Button>}
+  </section>
+}
+
+function Checks({ run }: { run: Run }) {
+  const checks = run.baseline.checks
+  if (!checks) return <p>{run.request.scan_only && run.request.checks && run.status === 'running' ? 'Waiting for the other checks.' : 'Secrets, settings and code were not checked in this investigation. Start a repository scan with the extra checks ticked.'}</p>
+  return <><p>These findings are for information. They do not change a release decision.</p>
+    {checks.map(c => <Issues key={c.tool} check={c} limit={20} />)}
+    {run.baseline.sbom !== undefined && <p><a className="button" href={`/api/runs/${run.id}/sbom.json`} download>Download SBOM</a> <small>{run.baseline.sbom} packages, CycloneDX format</small></p>}</>
+}
+
 export function Workspace({ run, index, select, investigate, compare }: {
   run: Run; index: number; select: (i: number) => void; investigate: (f: Finding) => void; compare: () => void
 }) {
@@ -150,7 +179,7 @@ export function Workspace({ run, index, select, investigate, compare }: {
           </select>
           <button onClick={compare}>Compare <ArrowRight size={14} /></button>
         </div>}
-        <TabsRoot defaultValue="Evidence"><TabsList>{['Evidence', 'Dependencies', 'Governance', 'Patch'].map(tab => <TabsTab key={tab} value={tab}>{tab}</TabsTab>)}<TabsIndicator /></TabsList>
+        <TabsRoot defaultValue="Evidence"><TabsList>{['Evidence', 'Dependencies', 'Checks', 'Governance', 'Patch'].map(tab => <TabsTab key={tab} value={tab}>{tab}</TabsTab>)}<TabsIndicator /></TabsList>
           <TabsPanel value="Evidence" animated>
             {candidate && <Verification run={run} candidate={candidate} />}
             <h3>Baseline advisories {run.baseline.scan && <small>{run.baseline.scan.engine}</small>}</h3>
@@ -163,6 +192,7 @@ export function Workspace({ run, index, select, investigate, compare }: {
             {candidate?.introduced?.map(f => <Advisory key={f.id + f.path} finding={f} investigate={investigate} />)}
           </TabsPanel>
           <TabsPanel value="Dependencies" animated>{scan ? <>{scan.files && <Coverage scan={scan} />}{(graph || !scan.files) && <Dependencies scan={scan} name={repoLabel(run)} />}</> : <p>Waiting for inventory.</p>}</TabsPanel>
+          <TabsPanel value="Checks" animated><Checks run={run} /></TabsPanel>
           <TabsPanel value="Governance" animated><Tests evidence={candidate || run.baseline} /><Permissions candidate={candidate} /></TabsPanel>
           <TabsPanel value="Patch" animated>{candidate?.diff ? <pre className="diff">{candidate.diff.split('\n').map((line, i) => <div key={i} className={line.startsWith('+') ? 'green' : line.startsWith('-') ? 'red' : ''}>{line}</div>)}</pre> : <p>Patch evidence unavailable.</p>}</TabsPanel>
         </TabsRoot>

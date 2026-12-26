@@ -15,7 +15,7 @@ type Tool = { id: string; name: string; status: 'running' | 'success' | 'error';
 type Message = { id: number; role: 'user' | 'assistant'; content: string; tools: Tool[]; error?: string; streaming?: boolean }
 
 const parser = createParser(library.toJSONSchema(), library.root)
-const toolNames: Record<string, string> = { list_runs: 'Look up runs', get_run: 'Read a result', find_advisories: 'Read advisories', check_policy: 'Check policy rules' }
+const toolNames: Record<string, string> = { list_runs: 'Look up runs', get_run: 'Read a result', find_advisories: 'Read advisories', find_issues: 'Read other checks', check_policy: 'Check policy rules' }
 const suggestions = [
   { id: 'why', label: 'Why was the last patch rejected?' }, { id: 'matter', label: 'Which findings from my latest scan matter most?' },
   { id: 'policy', label: 'Draft a policy: read issues, never merge, ask before email' }, { id: 'scan', label: 'Scan superfly/spritebot' }
@@ -105,7 +105,7 @@ export function Chat({ host, configured, draft, setDraft }: { host: Omit<ChatHos
       <AIPromptInput aria-label="Message" placeholder="Ask about a result, or name a repository to scan" value={draft} onValueChange={setDraft} maxLength={2000}
         state={busy ? 'streaming' : 'idle'} onSubmit={value => send(value)} onStop={() => request.current?.abort()}>
         {!!messages.length && !busy && <Button className="icon chat-clear" onClick={() => setMessages([])}>New chat</Button>}</AIPromptInput>
-      <small>Your messages, repository and package names, advisory details and results go to your AI provider. On a free plan, the provider may use them to improve its products. AI can make mistakes. Fixed rules make the release decisions.</small>
+      <small>Your messages, repository, package and file names, advisory details and results go to your AI provider. On a free plan, the provider may use them to improve its products. AI can make mistakes. Fixed rules make the release decisions.</small>
     </div>
   </div></ChatContext.Provider>
 }

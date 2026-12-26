@@ -52,6 +52,7 @@ async def lifespan(app: FastAPI):
     DB.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(DB)) as conn, conn:
         conn.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, started TEXT, report TEXT)")
+        conn.execute("CREATE TABLE IF NOT EXISTS sboms (id TEXT PRIMARY KEY, content TEXT)")
     for report in history():
         if report["status"] == "running":
             report.update(status="interrupted", decision="REVIEW REQUIRED", error="Controller restarted during execution")
@@ -132,7 +133,11 @@ async def execute(report: dict, policy):
         save(report)
 
     try:
-        await Investigation(report, policy, publish).run()
+        investigation = Investigation(report, policy, publish)
+        await investigation.run()
+        if investigation.sbom:
+            with closing(sqlite3.connect(DB)) as conn, conn:
+                conn.execute("INSERT OR REPLACE INTO sboms VALUES (?, ?)", (report["id"], investigation.sbom))
         report["status"] = "scanned" if report["request"]["scan_only"] else "complete"
         if report["candidates"]:
             report["decision"] = report["candidates"][-1]["decision"]
@@ -214,6 +219,13 @@ def markdown(report: dict):
         lines.extend(f"- {f['path']} · {f['packages']} packages · {f['unversioned']} without a version · {f['findings']} findings" for f in baseline["scan"]["files"])
         lines.extend(["", "## Files not checked", ""])
         lines.extend(f"- {f['path']} · {f['reason']}" for f in baseline["scan"]["skipped"])
+    if "checks" in baseline:
+        lines.extend(["", "## Other checks", "", "These findings are for information. They do not change a release decision."])
+    for check in baseline.get("checks", []):
+        found = f"{check['total']} findings" if check["status"] == "done" else "Not checked"
+        lines.extend(["", f"### {check['area']} · {check['name']} {check['version']} · {found}", ""])
+        lines.extend([check["note"], ""] if check["note"] else [])
+        lines.extend(f"- {f['severity']} · {f['title']} · `{f['file'].replace('`', '')}`" + (f" line {f['line']}" if f["line"] else "") for f in check["findings"])
     for candidate in report["candidates"]:
         lines.extend(["", f"## {candidate['scenario']} · {candidate.get('decision', 'Pending')}", ""])
         lines.extend("- " + reason for reason in candidate.get("reasons", []))
@@ -227,6 +239,16 @@ def markdown(report: dict):
     lines.extend(["", "## Execution log", "", "~~~text"])
     lines.extend(f"{e['time']} {e['stage']} {e['message'].replace('~~~', '~ ~ ~')}" for e in report["events"])
     return "\n".join(lines + ["~~~"])
+
+
+@app.get("/api/runs/{run_id}/sbom.json")
+def download_sbom(run_id: str):
+    with closing(sqlite3.connect(DB)) as conn:
+        row = conn.execute("SELECT content FROM sboms WHERE id=?", (run_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "No SBOM is available for this investigation")
+    return Response(row[0], media_type="application/vnd.cyclonedx+json",
+                    headers={"Content-Disposition": f'attachment; filename="sbom-{run_id}.cdx.json"'})
 
 
 @app.get("/api/runs/{run_id}/report.{extension}")
