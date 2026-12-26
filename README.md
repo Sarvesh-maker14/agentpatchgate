@@ -61,13 +61,29 @@ A scan works on any public GitHub repository. It needs the OSV-Scanner binary, f
 
 Testing an upgrade or pull request needs more. The connector must allow the repository’s path. The repository must have a root npm v2/v3 lockfile with registry tarballs and integrity metadata, plus build and test scripts. The gate inventories direct and transitive dependencies. Automated upgrades target direct dependencies. For transitive changes, supply a PR. Local execution accepts only the bundled demo. No merge, push or deployment operation exists.
 
+## Chat
+
+The **Chat** tab answers questions about saved runs, drafts permission policies and suggests scans. It is optional. It works with an OpenAI-compatible chat completion endpoint that supports streaming and tool calls. For Gemini, create a key in Google AI Studio, copy `.env.example` to `.env` and set these values there. Then restart the backend.
+
+```dotenv
+APG_LLM_URL=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+APG_LLM_MODEL=gemini-3.5-flash-lite
+APG_LLM_KEY=your-key
+```
+
+The model can list runs, read a run, look up advisories and check a policy. It cannot start a run, apply a policy or change a decision. Those cards wait for your click. Verdicts and counts on cards come from saved results. The text labeled “AI summary” is written by the model and can be wrong, so check it against the cards.
+
+Your messages, repository and package names, advisory details and results go to the AI provider. Tokens, connector details, source code and full logs do not. A provider may use free-plan requests to improve its products. Chats are not saved and end when the page reloads.
+
+SmoothUI components form the chat, and [OpenUI](https://www.openui.com) limits the model to the cards defined in `frontend/src/chat-schema.ts`. After editing that file, run `npm run prompt` inside `frontend` to update `backend/app/chat_prompt.txt`. The build fails if they differ. `frontend/.npmrc` turns off package install scripts because OpenUI’s script reports usage.
+
 ## Governance and evidence
 
 Edit the YAML in **Governance** and validate it for future runs in the current browser session. The default lives in `policies/repository-assistant.yml`. The controller freezes the parsed rules and stores their SHA-256 hash with each run. It sends only action names to the probe. The adapter observes the application's actual stdio MCP responses and records calls to an independent loopback mock service.
 
 For a custom application, supply the relative JS entry point. The adapter expects MCP initialization, a complete `tools/list`, and `tools/call` with a synthetic string `target`. Each tool exposes `_meta["agentpatchgate/permission"]`. Its first text result contains JSON with a `decision` of `allow`, `deny` or `require_approval`. Simulated side effects use POST to `APG_MOCK_SERVICE + "/effect"` with an action name. See `demo-app/server.mjs`. The adapter assumes cooperative mock instrumentation. A malicious application could fabricate decisions or bypass the mock. Use this gate with authorized repositories and review the report before releasing.
 
-**REJECT** takes precedence for failed mandatory checks, unresolved or new advisories, unexpected tools, changed schemas or permissions, and mismatched decisions or effects. **REVIEW REQUIRED** covers incomplete evidence, including a missing MCP entry point. **APPROVE** requires complete passing evidence. Optional AI explanations use an OpenAI-compatible chat completion endpoint via `APG_LLM_URL`, `APG_LLM_MODEL` and `APG_LLM_KEY`. Only controller-generated counts and check outcomes are sent. The model has no access to the decision function.
+**REJECT** takes precedence for failed mandatory checks, unresolved or new advisories, unexpected tools, changed schemas or permissions, and mismatched decisions or effects. **REVIEW REQUIRED** covers incomplete evidence, including a missing MCP entry point. **APPROVE** requires complete passing evidence. Optional AI explanations use an OpenAI-compatible chat completion endpoint via `APG_LLM_URL`, `APG_LLM_MODEL` and `APG_LLM_KEY`. Explanations send only controller-generated counts and check outcomes. The model has no access to the decision function.
 
 FastAPI writes investigation snapshots, logs and evidence to `.data/investigations.sqlite3`. Set `APG_DB` to change its location. The UI subscribes to SSE for active runs. Restarting the controller marks unfinished work as interrupted. Use one API worker. The database and reports can contain repository source and test output. Keep them private.
 
@@ -75,4 +91,4 @@ FastAPI writes investigation snapshots, logs and evidence to `.data/investigatio
 
 [Architecture](docs/architecture.md) · [Reference repositories and licenses](docs/repository-review.md) · [Hack-mas submission and demo script](docs/hackmas.md)
 
-Original project code is [MIT licensed](LICENSE). SmoothUI tabs are distributed with their [MIT notice](frontend/src/components/tabs/LICENSE). Other dependencies retain their package licenses. The demo illustration was generated for this project.
+Original project code is [MIT licensed](LICENSE). SmoothUI components are distributed with their MIT notices for the [tabs](frontend/src/components/tabs/LICENSE) and [chat](frontend/src/components/smoothui/LICENSE). Other dependencies retain their package licenses. The demo illustration was generated for this project.

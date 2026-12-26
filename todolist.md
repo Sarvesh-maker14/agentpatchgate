@@ -21,9 +21,12 @@ The approach and background are in [plan.md](plan.md).
 - [x] Complete a live scan of a GitHub repository with a root npm lockfile (`superfly/spritebot`, scan only)
 - [x] Scan any public GitHub repository, across languages and folders, without widening connector access
 - [x] Add a landing page with a “How it works” section
+- [x] Add the Chat tab with SmoothUI and OpenUI, tested with a simulated AI model
+- [ ] Test chat and AI explanations with a real Gemini key
 
 ## Owner, before the deadline in docs/hackmas.md
 
+- [ ] Delete the Gemini key that was pasted in chat, create a new one and save it in `.env`
 - [ ] Put a scoped Sprites token in `.env`
 - [ ] Record the 90-second demo
 - [ ] Publish the code, post the demo and submit

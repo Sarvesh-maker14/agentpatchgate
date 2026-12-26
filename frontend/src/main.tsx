@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Activity, ArrowRight, Bug, CheckCircle2, ChevronRight, CircleDashed, CircleX, Clock3, Code2, Database, Download, GitBranch, GitCompareArrows, Info, LayoutGrid, LoaderCircle, Moon, Play, Plus, ShieldCheck, ShieldAlert, Sun, Terminal, X } from 'lucide-react'
+import { Activity, ArrowRight, Bug, CheckCircle2, ChevronRight, CircleDashed, CircleX, Clock3, Code2, Database, Download, GitBranch, GitCompareArrows, Info, LayoutGrid, LoaderCircle, MessageSquare, Moon, Play, Plus, ShieldCheck, ShieldAlert, Sun, Terminal, X } from 'lucide-react'
 import { TabsRoot, TabsList, TabsTab, TabsIndicator } from './components/tabs'
 import { Button } from './components/button'
 import { api, alias, date, repoLabel, type Run, type Page, type Finding } from './types'
 import { Workspace, Comparison, Governance } from './workspace'
+import { Chat } from './chat'
 import './style.css'
 
-const nav = { Overview: LayoutGrid, Investigations: Activity, Comparison: GitCompareArrows, Governance: ShieldCheck }
+const nav = { Overview: LayoutGrid, Chat: MessageSquare, Investigations: Activity, Comparison: GitCompareArrows, Governance: ShieldCheck }
 const pages = Object.keys(nav) as Page[]
 type Selection = { run: Run; finding: Finding }
 
@@ -118,6 +119,8 @@ function App() {
   const [candidate, setCandidate] = useState(0)
   const [policy, setPolicy] = useState('')
   const [configured, setConfigured] = useState(false)
+  const [chat, setChat] = useState<boolean>()
+  const [draft, setDraft] = useState('')
   const [modal, setModal] = useState<Selection | true>()
   const [error, setError] = useState('')
   const [light, setLight] = useState(localStorage.theme === 'light')
@@ -125,7 +128,7 @@ function App() {
   const active = runs.filter(r => r.status === 'running').map(r => r.id).join(',')
   useEffect(() => {
     api<Run[]>('runs').then(setRuns).catch(() => setError('Backend unavailable. Start FastAPI and reload.'))
-    api<{policy: string; sprite: boolean}>('settings').then(data => { setPolicy(data.policy); setConfigured(data.sprite) }).catch(() => setError('Backend unavailable'))
+    api<{policy: string; sprite: boolean; chat: boolean}>('settings').then(data => { setPolicy(data.policy); setConfigured(data.sprite); setChat(data.chat) }).catch(() => setError('Backend unavailable'))
   }, [])
   useEffect(() => {
     document.documentElement.dataset.theme = light ? 'light' : 'dark'
@@ -147,12 +150,14 @@ function App() {
   function open(r: Run, index = 0) {
     setId(r.id); setCandidate(index); setPage('Investigations'); window.scrollTo(0, 0)
   }
+  async function create(data: object) {
+    const created = await api<Run>('runs', { ...data, policy })
+    setRuns(prev => [created, ...prev])
+    return created
+  }
   async function start(data: object) {
     setModal(undefined); setError('')
-    try {
-      const created = await api<Run>('runs', { ...data, policy })
-      setRuns(prev => [created, ...prev]); open(created)
-    } catch (e) { setError(String(e)) }
+    try { open(await create(data)) } catch (e) { setError(String(e)) }
   }
   return <>
     <header><div className="header-inner">
@@ -169,12 +174,15 @@ function App() {
     </div></header>
     <main>
       {error && <div className="error" role="alert">{error}<button aria-label="Dismiss" onClick={() => setError('')}><X size={16} /></button></div>}
+      {chat !== undefined && <div hidden={page !== 'Chat'}><Chat configured={chat} draft={draft} setDraft={setDraft}
+        host={{ runs, sprite: configured, create, open, applyPolicy: setPolicy }} /></div>}
       {page === 'Overview' && <Overview runs={runs} open={open} demo={() => start({})} policy={() => setPage('Governance')} />}
       {page === 'Investigations' && <><div className="heading">
         <div><h1>Investigations</h1>{run && <p>{repoLabel(run)} · {date(run.started)}</p>}</div>
         {run && <div className="actions"><Status run={run} selected={run.candidates[candidate]?.decision} />
           {run.status === 'running' ? <Button onClick={() => api('runs/' + run.id + '/cancel', {}).catch(e => setError(String(e)))}>Cancel</Button>
-            : <>{['json', 'md'].map(ext => <a key={ext} className="button" href={'/api/runs/' + run.id + '/report.' + ext}><Download size={15} />{ext.toUpperCase()}</a>)}</>}
+            : <>{!!run.baseline.scan?.findings.length && <Button onClick={() => { setDraft(`Which findings in the latest ${repoLabel(run)} run matter most?`); setPage('Chat') }}><MessageSquare size={15} />Summarize</Button>}
+              {['json', 'md'].map(ext => <a key={ext} className="button" href={'/api/runs/' + run.id + '/report.' + ext}><Download size={15} />{ext.toUpperCase()}</a>)}</>}
         </div>}
       </div>
       {run && <Workspace key={run.id} run={run} index={candidate} select={setCandidate} investigate={finding => setModal({run, finding})} compare={() => setPage('Comparison')} />}

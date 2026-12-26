@@ -12,6 +12,8 @@ const appRedirect: Plugin = {
   configurePreviewServer: server => { server.middlewares.use(redirect) }
 }
 
+const source = (path: string) => new URL('./src/' + path, import.meta.url).pathname.replace(/^\/(\w:)/, '$1').replace(/\/$/, '')
+
 export default defineConfig(({ mode }) => {
   // The landing build is a static page for public hosting. It contains no app code.
   const landing = mode === 'landing'
@@ -19,7 +21,10 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwind(), appRedirect],
     base: landing ? './' : '/',
     publicDir: landing ? false : 'public',
-    resolve: { alias: { '@': new URL('./src', import.meta.url).pathname.replace(/^\/(\w:)/, '$1') } },
+    resolve: { alias: {
+      '@openuidev/devtools': source('openui-devtools-stub.ts'),
+      '@': source('')
+    } },
     build: {
       outDir: landing ? 'dist-landing' : 'dist',
       rollupOptions: { input: landing ? ['index.html'] : ['index.html', 'app/index.html'] }

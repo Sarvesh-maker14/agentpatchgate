@@ -25,7 +25,7 @@ export type Run = {
   baseline: Evidence & { commit?: string; checkpoint?: string }
   candidates: Candidate[]; events: { stage: string; time: string; message: string }[]
 }
-export type Page = 'Overview' | 'Investigations' | 'Comparison' | 'Governance'
+export type Page = 'Overview' | 'Chat' | 'Investigations' | 'Comparison' | 'Governance'
 export const repoLabel = (r: Run) => r.request.repo === 'demo' ? 'mock-repository-assistant' : r.request.repo
 export const alias = (f: Finding) => f.aliases.find(a => a.startsWith('CVE-')) || f.id
 export const label = (c: Candidate) => c.scenario === 'simulate' ? 'Simulated regression' : c.scenario === 'corrected' ? 'Corrected candidate' : c.scenario

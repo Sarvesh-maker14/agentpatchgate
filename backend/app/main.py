@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Request as HTTPRequest
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
+from .chat import Chat, configured, converse
 from .governance import fingerprint, parse
 from .pipeline import DEFAULT_POLICY, ROOT, Investigation, Request, decision
 from .runners import EvidenceUnavailable
@@ -90,13 +91,23 @@ def validate(text: str):
 @app.get("/api/settings")
 def settings():
     return {"policy": DEFAULT_POLICY.read_text(encoding="utf-8"),
-            "sprite": bool(os.getenv("SPRITES_TOKEN") and os.getenv("SPRITES_CONNECTOR_SPRITE"))}
+            "sprite": bool(os.getenv("SPRITES_TOKEN") and os.getenv("SPRITES_CONNECTOR_SPRITE")),
+            "chat": configured()}
 
 
 @app.post("/api/policy")
 def check_policy(body: Definition):
     policy = validate(body.policy)
     return {"hash": fingerprint(policy), "rules": len(policy.policies)}
+
+
+@app.post("/api/chat")
+def chat(body: Chat):
+    async def stream():
+        async for event in converse(body, history):
+            yield f"data: {json.dumps(event)}\n\n"
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.get("/api/runs")

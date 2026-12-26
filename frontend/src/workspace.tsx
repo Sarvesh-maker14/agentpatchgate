@@ -12,7 +12,7 @@ function Result({ status }: { status?: string }) {
   return <span className={'inline ' + status}><Icon size={15} />{status === 'pass' ? 'Passed' : 'Failed'}</span>
 }
 
-function Decision({ value }: { value?: string }) {
+export function Decision({ value }: { value?: string }) {
   return <span className={'verdict ' + (value?.toLowerCase().split(' ')[0] || '')}>{value || 'Pending'}</span>
 }
 

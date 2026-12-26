@@ -5,6 +5,9 @@
 @theme inline {
   --color-foreground: var(--text);
   --color-muted-foreground: var(--muted);
+  --color-muted: var(--raised);
+  --color-primary: var(--raised);
+  --color-destructive: var(--red);
   --color-background: var(--bg);
   --color-border: var(--line);
   --color-brand: var(--accent);
