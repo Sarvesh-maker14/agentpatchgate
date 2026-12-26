@@ -172,11 +172,13 @@ async def explain(report: dict) -> str:
     async with httpx.AsyncClient(timeout=20) as client:
         response = await client.post(url, headers=headers, json={
             "model": model, "response_format": {"type": "json_object"},
-            "messages": [{"role": "system", "content": "Explain these release decisions in JSON with a single string field explanation. Use only these facts. Never change a decision."},
-                         {"role": "user", "content": json.dumps(facts)}]})
+            "messages": [{"role": "system", "content": "Explain these release decisions in two or three plain sentences. Reply with one JSON object: {\"explanation\": \"...\"}. Use only these facts. Never change a decision."},
+                         {"role": "user", "content": json.dumps({"candidates": facts})}]})
         response.raise_for_status()
         output = json.loads(response.json()["choices"][0]["message"]["content"])
-        if set(output) != {"explanation"} or not isinstance(output["explanation"], str):
+        if isinstance(output, list) and len(output) == 1:
+            output = output[0]  # Gemini sometimes wraps the object in a list.
+        if not isinstance(output, dict) or set(output) != {"explanation"} or not isinstance(output["explanation"], str):
             raise ValueError("Unexpected model output")
         return output["explanation"][:1500]
 

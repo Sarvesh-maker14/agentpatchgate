@@ -144,6 +144,8 @@ async def complete(client: httpx.AsyncClient, messages: list[dict], tools: bool)
     calls: list[dict] = []
     async with client.stream("POST", os.environ["APG_LLM_URL"], headers=headers, json=body) as response:
         if response.status_code != 200:
+            if response.status_code == 429 and b"insufficient_quota" in await response.aread():
+                raise ChatError("The AI account has no credit left. Add credit with your AI provider, then try again.")
             raise ChatError({400: "The AI service rejected the request. Check the model name and key in .env.",
                              401: "The AI service rejected the key. Check APG_LLM_KEY in .env.",
                              403: "The AI service rejected the key. Check APG_LLM_KEY in .env.",
