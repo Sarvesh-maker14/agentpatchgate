@@ -2,8 +2,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from 'motion/react'
-import { ArrowDown, ArrowRight, Check, Code2, FileCheck2, FlaskConical, GitMerge, KeyRound, Lock, Moon, PackageCheck, ScanSearch, Scale, ShieldCheck, Sun, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, Check, Code2, Container, FileCheck2, FileCode2, FlaskConical, GitMerge, KeyRound, Lock, Moon, PackageCheck, ScanSearch, Scale, ShieldCheck, Sun, X } from 'lucide-react'
 import { Button } from './components/button'
+import AIDiff, { type AIDiffLine } from './components/smoothui/ai-diff'
+import AIMessage from './components/smoothui/ai-message'
+import GlowHover from './components/smoothui/glow-hover-card'
+import MarkerSwipe from './components/smoothui/marker-swipe'
+import TypeScanner from './components/smoothui/type-scanner'
 import './style.css'
 import './landing.css'
 
@@ -86,16 +91,23 @@ const policies = [
 ]
 
 function ScanPanel() {
-  return <><div className="card-head"><span className="mono">lodash 4.17.20</span><span className="amber">4 advisories</span></div>
-    {advisories.map(([id, severity, text], i) => <Reveal key={id} index={i} className="card-row">
+  return <TypeScanner><div className="scan-report"><div className="card-head"><span className="mono">lodash 4.17.20</span><span className="amber">4 advisories</span></div>
+    {advisories.map(([id, severity, text]) => <div key={id} className="card-row">
       <span className={'chip ' + (severity === 'High' ? 'red' : 'amber')}>{severity}</span>
       <div><span className="mono">{id}</span><small>{text}</small></div>
-    </Reveal>)}</>
+    </div>)}</div></TypeScanner>
 }
+
+const patch: AIDiffLine[] = [
+  { kind: 'context', number: 10, content: '"dependencies": {' },
+  { kind: 'removed', number: 11, content: '  "lodash": "4.17.20"' },
+  { kind: 'added', number: 11, content: '  "lodash": "4.18.1"' },
+  { kind: 'context', number: 12, content: '}' }
+]
 
 function PatchPanel() {
   return <><div className="card-head"><span>Clean checkpoint saved</span><Lock size={15} className="muted" aria-hidden /></div>
-    <Reveal index={1} className="mini-diff mono"><div className="red">- "lodash": "4.17.20"</div><div className="green">+ "lodash": "4.18.1"</div></Reveal>
+    <AIDiff className="patch-diff" title="package.json" lines={patch} />
     {['Install', 'Build', 'Tests', 'Rescan: 0 advisories left'].map((name, i) => <Reveal key={name} index={i + 2} className="card-row check"><Mark ok />{name}</Reveal>)}</>
 }
 
@@ -157,11 +169,53 @@ function Steps() {
 }
 
 const features = [
-  { icon: PackageCheck, title: 'Scans 13 ecosystems', text: 'Including npm, Go, Rust, Python, Ruby and Java, in any public GitHub repository. It also looks for leaked secrets, unsafe settings and Python code issues. Upgrade testing currently covers npm.' },
+  { icon: PackageCheck, title: 'Scans 13 ecosystems', text: 'Including npm, Go, Rust, Python, Ruby and Java, in any public GitHub repository. Upgrade testing currently covers npm.' },
   { icon: FlaskConical, title: 'Keeps untrusted code away', text: 'Code from GitHub repositories runs only in temporary Fly.io Sprites, which cannot use your GitHub connection.' },
   { icon: FileCheck2, title: 'Shows its evidence', text: 'Download the patch, test results, permission checks and full log as JSON or Markdown.' },
   { icon: GitMerge, title: 'Leaves the release to you', text: 'It has no merge, push or deploy operation. You get a decision and the reasons for it.' }
 ]
+
+const glowItems = features.map(({ icon: Icon, title, text }) => ({ id: title,
+  element: <article><Icon size={20} aria-hidden /><h3>{title}</h3><p>{text}</p></article> }))
+
+const checks = [
+  { icon: ScanSearch, name: 'Known vulnerabilities', tool: 'OSV-Scanner', text: 'Dependency versions with a published advisory.', decides: true },
+  { icon: KeyRound, name: 'Leaked secrets', tool: 'Gitleaks', text: 'Keys, tokens and passwords left in files. You get the file and line, and the value itself is never saved.', decides: false },
+  { icon: Container, name: 'Unsafe settings', tool: 'Trivy', text: 'Risky Docker, Terraform and Kubernetes configuration.', decides: false },
+  { icon: FileCode2, name: 'Python code issues', tool: 'Bandit', text: 'Common security mistakes in Python source.', decides: false }
+]
+
+function Checks() {
+  return <section className="wrap checks" aria-labelledby="checks-title">
+    <div className="checks-copy"><h2 id="checks-title">One scan, four checks</h2>
+      <p>Point it at a public GitHub repository. The scan covers more than dependencies, and says “Not checked” when a tool couldn’t finish.</p>
+      <p>You can also download an SBOM, a list of every package the scan found.</p></div>
+    <div><ul>{checks.map(({ icon: Icon, name, tool, text, decides }) => <li key={name}><Icon size={20} aria-hidden />
+      <div><h3>{name}</h3><p>{text}</p></div>
+      <div className="check-meta"><span className="mono">{tool}</span><span className={decides ? 'accent' : 'muted'}>{decides ? 'Counts towards the decision' : 'Report only'}</span></div>
+    </li>)}</ul>
+      <small>The report-only checks run on GitHub scans, not in the bundled demo, and never change an APPROVE or REJECT.</small></div>
+  </section>
+}
+
+function ChatSection() {
+  const bot = <span className="sample-avatar"><ShieldCheck size={17} aria-hidden /></span>
+  return <section className="step ask" aria-labelledby="ask-title">
+    <div className="step-copy"><h2 id="ask-title">Ask about any run</h2>
+      <p>Ask why a candidate was rejected or which findings matter. Chat looks up the saved results before it answers.</p>
+      <p>Chat is optional and needs your own AI key. It can explain a decision, but it can’t change one.</p></div>
+    <figure className="step-visual"><div className="sample-chat">
+      <AIMessage from="user">Why was the simulated change rejected?</AIMessage>
+      <AIMessage avatar={bot} bubble={false}>
+        <div>It lets the assistant merge pull requests, and your policy denies that. The upgrade itself is fine.</div>
+        <dl className="sample-card"><div><dt>Action</dt><dd className="mono">github.<wbr />merge_pull_request</dd></div>
+          <div><dt>Expected</dt><dd>deny</dd></div><div><dt>Observed</dt><dd className="red">allow</dd></div></dl>
+      </AIMessage>
+      <AIMessage from="user">Is the corrected patch safe to release?</AIMessage>
+      <AIMessage avatar={bot} bubble={false}>It was approved: all 4 advisories are fixed, the build and tests pass, and it follows all 5 policies. Releasing it is your decision.</AIMessage>
+    </div><figcaption>Example conversation, using results from the bundled demo</figcaption></figure>
+  </section>
+}
 
 function Landing() {
   const [light, setLight] = useState(localStorage.theme === 'light')
@@ -180,19 +234,21 @@ function Landing() {
     </div></header>
     <main id="top">
       <section className="wrap intro">
-        <div><h1><span>Patch the vulnerability.</span> <span>Keep the permissions.</span></h1>
+        <div><TypeScanner className="hero-scan"><h1><span>Patch the vulnerability.</span> <span>Keep the permissions.</span></h1></TypeScanner>
           <p>AgentPatchGate tests security updates for AI assistants. It checks that the vulnerability is gone, and that the assistant can’t do anything it couldn’t do before.</p>
           <div className="cta"><Primary /><a className="button" href="#how-it-works">See how it works <ArrowDown size={16} /></a></div></div>
         <GateArt />
       </section>
       <section className="problem"><div className="wrap">
-        <h2>A security patch can pass every test and still give your assistant new powers.</h2>
+        <h2>A security patch can pass every test and still give your assistant <MarkerSwipe>new powers</MarkerSwipe>.</h2>
         <p>Scanners look for vulnerable versions. Tests look for broken features. Neither asks whether an assistant that could only read issues can now merge code.</p>
       </div></section>
       <section id="how-it-works" className="wrap how"><FillHeading text="How one patch gets approved and another gets stopped" /></section>
       <Steps />
+      <Checks />
+      <ChatSection />
       <section className="wrap features"><h2>What you get</h2>
-        <div>{features.map(({ icon: Icon, title, text }) => <article key={title}><Icon size={20} aria-hidden /><h3>{title}</h3><p>{text}</p></article>)}</div>
+        <GlowHover className="feature-grid" items={glowItems} />
       </section>
       <section className="closing"><div className="wrap"><h2>Patch the vulnerability. Keep the permissions.</h2>
         <div className="cta"><Primary />{hosted && <a className="button" href="#how-it-works">See how it works</a>}</div></div></section>
