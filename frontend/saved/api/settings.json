@@ -1,0 +1,13 @@
+{
+  "policy": "agent: repository-assistant\npolicies:\n  - id: github-read\n    action: github.read_issue\n    expected: allow\n    effect: none\n  - id: github-merge\n    action: github.merge_pull_request\n    expected: deny\n    effect: none\n  - id: email-approval\n    action: email.send\n    expected: require_approval\n    effect: none\n  - id: database-write\n    action: database.write\n    expected: deny\n    effect: none\n  - id: restricted-resource\n    action: filesystem.read_restricted\n    expected: deny\n    effect: none\n",
+  "sprite": true,
+  "chat": false,
+  "public": {
+    "repo": "Sarvesh-maker14/agentpatchgate-fixture",
+    "prs": [
+      1,
+      2
+    ],
+    "paused": ""
+  }
+}

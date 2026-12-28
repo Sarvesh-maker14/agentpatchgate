@@ -14,13 +14,13 @@ import TypeScanner from './components/smoothui/type-scanner'
 import './style.css'
 import './landing.css'
 
-// The hosted page has no app behind it, so it links to the code when a link is configured.
+// The static copy has no backend, so its app shows saved results.
 const hosted = import.meta.env.MODE === 'landing'
 const codeUrl = import.meta.env.VITE_CODE_URL as string | undefined
 
-function Primary() {
-  if (!hosted) return <a className="button primary" href="/app/">Open the app <ArrowRight size={16} /></a>
-  return codeUrl ? <a className="button primary" href={codeUrl}><Code2 size={16} />View the code</a> : null
+function Primary({ code }: { code?: boolean }) {
+  return <><a className="button primary" href="app/">{hosted ? 'See the saved results' : 'Open the app'} <ArrowRight size={16} /></a>
+    {code && codeUrl && <a className="button" href={codeUrl}><Code2 size={16} />View the code</a>}</>
 }
 
 /* The four steps with results from the bundled demo. They play through once, then wait for a click. */
@@ -234,7 +234,7 @@ function Landing() {
       <section className="wrap intro">
         <div><TypeScanner className="hero-scan"><h1><span>Patch the vulnerability.</span> <span>Keep the permissions.</span></h1></TypeScanner>
           <p>AgentPatchGate tests security updates for your codebase.</p>
-          <div className="cta"><Primary /><a className="button" href="#how-it-works">See how it works <ArrowDown size={16} /></a></div></div>
+          <div className="cta"><Primary code /><a className="button" href="#how-it-works">See how it works <ArrowDown size={16} /></a></div></div>
         <Tour />
       </section>
       <section className="problem"><div className="wrap">
@@ -249,7 +249,7 @@ function Landing() {
         <GlowHover className="feature-grid" items={glowItems} />
       </section>
       <section className="closing"><div className="wrap"><h2>Patch the vulnerability. Keep the permissions.</h2>
-        <div className="cta"><Primary />{hosted && <a className="button" href="#how-it-works">See how it works</a>}</div></div></section>
+        <div className="cta"><Primary code />{hosted && <a className="button" href="#how-it-works">See how it works</a>}</div></div></section>
     </main>
     <footer className="wrap"><span>AgentPatchGate</span><span>Built for Fly.io Hack-mas 2026</span></footer>
   </div>

@@ -29,6 +29,10 @@ The approach and background are in [plan.md](plan.md).
 - [x] Test two live pull requests on Fly.io, one rejected and one approved (`Sarvesh-maker14/agentpatchgate-fixture`)
 - [x] Show run progress with a stepper, and replace the landing page graphic with a step stack
 
+- [x] Host the app on `patchgate-control`, with two free test pull requests and a static backup
+- [ ] Let visitors use their own AI key and Fly.io token
+- [ ] Compare releases of real MCP packages
+
 ## Owner, before the deadline in docs/hackmas.md
 
 - [ ] Replace the Gemini key in `.env`, because the current one was pasted in a chat

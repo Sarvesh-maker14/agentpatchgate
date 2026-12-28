@@ -13,12 +13,14 @@ import yaml
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request as HTTPRequest
 from fastapi.responses import Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
+from . import public
 from .chat import Chat, configured, converse
 from .governance import fingerprint, parse
 from .pipeline import DEFAULT_POLICY, ROOT, Investigation, Request, decision
-from .runners import EvidenceUnavailable
+from .runners import EvidenceUnavailable, WorkerRefused
 
 load_dotenv(ROOT / ".env")
 DB = Path(os.getenv("APG_DB", ROOT / ".data/investigations.sqlite3"))
@@ -53,26 +55,41 @@ async def lifespan(app: FastAPI):
     with closing(sqlite3.connect(DB)) as conn, conn:
         conn.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, started TEXT, report TEXT)")
         conn.execute("CREATE TABLE IF NOT EXISTS sboms (id TEXT PRIMARY KEY, content TEXT)")
+        if public.origin():
+            for report in json.loads(public.SAVED.read_text(encoding="utf-8")):
+                conn.execute("INSERT OR IGNORE INTO runs VALUES (?, ?, ?)", (report["id"], report["started"], json.dumps(report)))
     for report in history():
         if report["status"] == "running":
             report.update(status="interrupted", decision="REVIEW REQUIRED", error="Controller restarted during execution")
             save(report)
+            if public.origin() and report.get("worker"):
+                await public.remove_worker(report["worker"])
     yield
     for task in list(jobs.values()):
         task.cancel()
     await asyncio.gather(*jobs.values(), return_exceptions=True)
 
 
-app = FastAPI(title="AgentPatchGate", lifespan=lifespan)
+app = FastAPI(title="AgentPatchGate", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.middleware("http")
 async def protect_local_api(request: HTTPRequest, call_next):
-    origin = request.headers.get("origin")
-    if request.method == "POST" and (request.headers.get("content-type", "").split(";")[0] != "application/json"
-                                    or origin and not re.fullmatch(r"https?://(localhost|127\.0\.0\.1)(:\d+)?", origin)):
+    origin, hosted = request.headers.get("origin"), public.origin()
+    same_site = origin == hosted if hosted else re.fullmatch(r"https?://(localhost|127\.0\.0\.1)(:\d+)?", origin or "")
+    if request.method == "POST" and (request.headers.get("content-type", "").split(";")[0] != "application/json" or origin and not same_site):
         return Response(status_code=403)
-    return await call_next(request)
+    if hosted and int(request.headers.get("content-length") or 0) > 500_000:
+        return Response(status_code=413)
+    response = await call_next(request)
+    if hosted:
+        response.headers.update(public.HEADERS)
+    return response
+
+
+def local_only():
+    if public.origin():
+        raise HTTPException(403, "This is not available on the hosted copy")
 
 
 class Definition(BaseModel):
@@ -91,6 +108,8 @@ def validate(text: str):
 
 @app.get("/api/settings")
 def settings():
+    if public.origin():
+        return public.settings(history())
     return {"policy": DEFAULT_POLICY.read_text(encoding="utf-8"),
             "sprite": bool(os.getenv("SPRITES_TOKEN") and os.getenv("SPRITES_CONNECTOR_SPRITE")),
             "chat": configured()}
@@ -98,12 +117,15 @@ def settings():
 
 @app.post("/api/policy")
 def check_policy(body: Definition):
+    local_only()
     policy = validate(body.policy)
     return {"hash": fingerprint(policy), "rules": len(policy.policies)}
 
 
 @app.post("/api/chat")
 def chat(body: Chat):
+    local_only()
+
     async def stream():
         async for event in converse(body, history):
             yield f"data: {json.dumps(event)}\n\n"
@@ -113,7 +135,8 @@ def chat(body: Chat):
 
 @app.get("/api/runs")
 def list_runs():
-    return history()
+    runs = history()
+    return [r for r in runs if not r.get("refused")] if public.origin() else runs
 
 
 @app.get("/api/runs/{run_id}")
@@ -134,7 +157,10 @@ async def execute(report: dict, policy):
 
     try:
         investigation = Investigation(report, policy, publish)
-        await investigation.run()
+        if public.origin():
+            await public.keep_awake(True)
+        async with asyncio.timeout(public.RUN_SECONDS if public.origin() else None):
+            await investigation.run()
         if investigation.sbom:
             with closing(sqlite3.connect(DB)) as conn, conn:
                 conn.execute("INSERT OR REPLACE INTO sboms VALUES (?, ?)", (report["id"], investigation.sbom))
@@ -148,6 +174,8 @@ async def execute(report: dict, policy):
         if isinstance(exc, httpx.HTTPStatusError):
             error = f"External service returned HTTP {exc.response.status_code}"
         report.update(status="failed", error=error)
+        if isinstance(exc, WorkerRefused):
+            report["refused"] = True
     finally:
         if report["status"] in ("failed", "cancelled"):
             report["decision"] = "REVIEW REQUIRED"
@@ -162,16 +190,22 @@ async def execute(report: dict, policy):
         report["finished"] = now()
         publish("Finished", report.get("error", report.get("decision") or "Discovery complete"))
         jobs.pop(report["id"], None)
+        if public.origin() and not jobs:
+            await public.keep_awake(False)
 
 
 @app.post("/api/runs", status_code=202)
 async def create_run(request: Request):
     policy = validate(request.policy)
+    if public.origin():
+        public.authorize(request, history())
     if len(jobs) >= 3:
         raise HTTPException(429, "Three investigations are already running")
     run_id = uuid.uuid4().hex
     report = dict(id=run_id, request=request.model_dump(), policy_hash=fingerprint(policy),
                   started=now(), status="running", baseline={}, candidates=[], events=[])
+    if public.origin():
+        report["free"] = True
     save(report)
     jobs[run_id] = asyncio.create_task(execute(report, policy))
     return report
@@ -179,6 +213,7 @@ async def create_run(request: Request):
 
 @app.post("/api/runs/{run_id}/cancel")
 async def cancel(run_id: str):
+    local_only()
     if run_id not in jobs:
         raise HTTPException(409, "Investigation is no longer running")
     jobs[run_id].cancel()
@@ -259,3 +294,7 @@ def download(run_id: str, extension: str):
     content = json.dumps(report, indent=2) if extension == "json" else markdown(report)
     return Response(content, media_type="application/json" if extension == "json" else "text/markdown",
                     headers={"Content-Disposition": f'attachment; filename="agentpatchgate-{run_id}.{extension}"'})
+
+
+if public.origin():
+    app.mount("/", StaticFiles(directory=ROOT / "frontend/dist", html=True))

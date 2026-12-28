@@ -22,6 +22,8 @@ flowchart LR
     Chat <-->|Questions, trimmed results, answers| LLM
 ```
 
+On the hosted copy, the controller and the control Sprite are the same machine, so it calls the connector directly. Workers stay separate.
+
 The controller owns policy definitions, scans, version selection, comparisons and release decisions. The worker receives the project, bounded commands and a small MCP adapter. A clean checkpoint precedes baseline script execution. Each candidate restores that checkpoint and verifies the original files before changing the manifest or checking out a PR. The controller compares dependency paths, advisory identifiers, tool schemas, declared permissions and simulated effects. It stores the patch and every stage’s evidence outside the worker.
 
 A repository scan can also run Gitleaks, Trivy and Bandit. `backend/app/checks.py` installs them before any repository file arrives, with network rules that allow only those downloads. The rules then switch to the one repository, and to no access at all while the tools run. `backend/app/checks_worker.py` runs in the Sprite and returns only rule names, files, lines and advice, because raw output can quote secrets. The results are stored beside the dependency scan and are not an input to the release decision.

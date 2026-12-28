@@ -6,6 +6,12 @@ AgentPatchGate checks whether an npm security patch preserves an AI assistant’
 
 [Watch the 81-second demo](https://www.youtube.com/watch?v=u3uSOEBHckU). It shows two live pull request checks on Fly.io, using the public test repository [agentpatchgate-fixture](https://github.com/Sarvesh-maker14/agentpatchgate-fixture).
 
+## Try it live
+
+**[Open the live app](https://patchgate-control-caksb.sprites.app)**. It runs on a Fly.io Sprite. Select **Test pull request 1** or **Test pull request 2** to run a check in a new, temporary Sprite. No account is needed. One test runs at a time, with 5 a day and 20 in total.
+
+If the live app is unavailable, a [static copy](https://sarvesh-maker14.github.io/agentpatchgate/) shows the saved results of both pull requests.
+
 ## Run locally
 
 Use Python 3.11 or newer, Node.js 22 or newer and npm. The local demo uses the public npm registry and OSV. It needs no account, model key or production services. Run commands from the project root.
@@ -25,7 +31,7 @@ npm ci
 npm run dev
 ```
 
-Open [the landing page](http://127.0.0.1:5173) for an overview, or go straight to [the local workspace](http://127.0.0.1:5173/app/) and select **Run demo**. The API listens on loopback. Keep this single-user development service on a trusted machine. Vite forwards `/api` to FastAPI. To build the frontend run `npm run build` inside `frontend`. `npm run build:landing` writes the landing page alone to `frontend/dist-landing`. That static page needs no backend or token. Set `VITE_CODE_URL` during the build to add a link to the code.
+Open [the landing page](http://127.0.0.1:5173) for an overview, or go straight to [the local workspace](http://127.0.0.1:5173/app/) and select **Run demo**. The API listens on loopback. Keep this single-user development service on a trusted machine. Vite forwards `/api` to FastAPI. To build the frontend run `npm run build` inside `frontend`. `npm run build:landing` writes a static copy to `frontend/dist-landing`, with the landing page and the results saved in `frontend/saved`. It needs no backend or token. Set `VITE_CODE_URL` during the build to add a link to the code.
 
 For the preferred scanner, install [OSV-Scanner v2](https://github.com/google/osv-scanner/releases) on PATH or in the Python virtual environment’s executable directory. The controller runs it against a temporary copy of the lockfile with `--all-packages`. When the binary is absent, the built-in adapter uses OSV’s live batch and advisory APIs. The evidence identifies the engine. Incomplete scans stop the investigation. [OSV-Scanner usage](https://google.github.io/osv-scanner/usage/scan-source) · [OSV query API](https://google.github.io/osv.dev/post-v1-querybatch/)
 

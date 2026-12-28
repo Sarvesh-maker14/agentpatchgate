@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 export type Finding = {
   id: string; name: string; version: string; aliases: string[]; url: string
   direct: boolean | null; severity: string; fixes: string[]; summary: string; path: string; file?: string
@@ -18,6 +19,8 @@ export type Candidate = Evidence & {
   permission_diff?: { name: string; before: unknown; after: unknown }[]
   changes?: { path: string; before: string; after: string }[]
 }
+export type Hosted = { repo: string; prs: number[]; paused: string }
+export type Settings = { policy: string; sprite: boolean; chat: boolean; public?: Hosted }
 export type Run = {
   id: string; started: string; status: string; decision?: string; analysis?: string; error?: string
   worker?: string; policy_hash: string; selected?: Finding
@@ -32,10 +35,14 @@ export const alias = (f: Finding) => f.aliases.find(a => a.startsWith('CVE-')) |
 export const label = (c: Candidate) => c.scenario === 'simulate' ? 'Simulated regression' : c.scenario === 'corrected' ? 'Corrected candidate' : c.scenario[0].toUpperCase() + c.scenario.slice(1)
 export const date = (value: string) => new Date(value).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
+// The static copy has no backend. It reads saved answers from files next to the page.
+export const saved = import.meta.env.MODE === 'landing'
+export const apiUrl = (path: string) => (saved ? '../api/' : '/api/') + path
+
 export async function api<T>(path: string, body?: object): Promise<T> {
-  const response = await fetch('/api/' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined)
+  const response = await fetch(apiUrl(path) + (saved ? '.json' : ''), body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined)
   if (!response.ok) {
-    const detail = (await response.json()).detail
+    const detail = (await response.json().catch(() => ({}))).detail
     throw new Error(typeof detail === 'string' ? detail : detail?.[0]?.msg || 'Request failed')
   }
   return response.json()

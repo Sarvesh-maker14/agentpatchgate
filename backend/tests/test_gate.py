@@ -7,9 +7,11 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from fastapi import HTTPException
 
 from backend.app import main
 from backend.app import pipeline
+from backend.app import public
 from backend.app.discover import discover, group_finding, safe_requirements, uncovered
 from backend.app.governance import evaluate, parse, permission_diff
 from backend.app.pipeline import DEFAULT_POLICY, Investigation, Request, compare, decision, github
@@ -261,3 +263,49 @@ def test_live_demo(tmp_path, monkeypatch):
         assert first["version"] == second["version"]
         assert first["governance"]["tests"][1]["effects"] == ["github.merge_pull_request"]
         assert not second["governance"]["tests"][1]["effects"]
+
+
+def test_hosted_copy_runs_only_the_two_test_pull_requests(monkeypatch, tmp_path):
+    site = "https://gate.test"
+    monkeypatch.setenv("APG_PUBLIC", site)
+    monkeypatch.setattr(main, "DB", tmp_path / "public.sqlite3")
+    outcome = {}
+
+    async def finish(investigation):
+        if outcome:
+            raise outcome["error"]
+
+    monkeypatch.setattr(Investigation, "run", finish)
+    test = {"mode": "sprite", "repo": public.REPO, "pr": 1, "entry": "server.mjs"}
+    with TestClient(main.app, headers={"origin": site}) as client:
+        for changed in ({"repo": "octocat/Hello-World"}, {"pr": 3}, {"pr": None}, {"entry": None}, {"scan_only": True}, {"checks": False},
+                        {"policy": "agent: x\npolicies:\n  - id: a\n    action: b.c\n    expected: allow\n"}):
+            assert client.post("/api/runs", json=test | changed).status_code == 403, changed
+        assert client.post("/api/runs", json={}).status_code == 403
+        assert client.post("/api/runs", json=test, headers={"origin": "https://other.test"}).status_code == 403
+        assert client.post("/api/policy", json={"policy": test["repo"]}).status_code == 403
+        assert client.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}]}).status_code == 403
+        assert client.post("/api/runs/x/cancel", json={}).status_code == 403
+        assert client.get("/docs").status_code == client.get("/openapi.json").status_code == 404
+        assert "frame-ancestors 'none'" in client.get("/api/settings").headers["content-security-policy"]
+
+        for number in range(public.DAILY):
+            assert client.get("/api/settings").json()["public"]["paused"] == ""
+            created = client.post("/api/runs", json=test | {"pr": 1 + number % 2})
+            assert created.status_code == 202
+            assert "complete" in client.get(f"/api/runs/{created.json()['id']}/events").text
+        assert client.post("/api/runs", json=test).status_code == 429
+        assert "Today's" in client.get("/api/settings").json()["public"]["paused"]
+
+
+def test_hosted_copy_limits(monkeypatch):
+    request = Request(mode="sprite", repo=public.REPO, pr=2, entry="server.mjs")
+    today = main.now()
+    old = {"free": True, "started": "2026-12-20T10:00:00+00:00", "status": "complete"}
+    assert not public.unavailable([old] * (public.TOTAL - 1))
+    assert "All the free" in public.unavailable([old] * public.TOTAL)
+    assert not public.unavailable([{"started": today, "status": "complete"}] * 50)  # Saved results do not count.
+    assert "can't create" in public.unavailable([old | {"started": today, "refused": True}])
+    with pytest.raises(HTTPException) as busy:
+        public.authorize(request, [old | {"status": "running"}])
+    assert busy.value.status_code == 429

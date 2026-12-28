@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from . import checks
 from .discover import PATTERNS, discover
 from .governance import Policy, fingerprint, permission_diff, probe
-from .runners import EvidenceUnavailable, LocalRunner, SpriteRunner, SpritesAPI, must
+from .runners import EvidenceUnavailable, LocalRunner, Result, SpriteRunner, SpritesAPI, must
 from .scanner import scan, upgrade
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -126,8 +126,21 @@ async def public_metadata(repo: str) -> dict:
     return {"repo": data["full_name"], "branch": data["default_branch"], "via": "public API"}
 
 
+async def here(argv: list[str], timeout: int) -> Result:
+    """Run a controller command on this machine, when the app itself lives on the control Sprite."""
+    process = await asyncio.create_subprocess_exec(*argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    try:
+        output, _ = await asyncio.wait_for(process.communicate(), timeout)
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    return Result(process.returncode or 0, output.decode(errors="replace"))
+
+
 async def github(api: SpritesAPI, repo: str, pr: int | None, public: bool = False) -> dict:
-    control = os.getenv("SPRITES_CONNECTOR_SPRITE", "")
+    hosted = bool(os.getenv("APG_PUBLIC"))
+    control = "here" if hosted else os.getenv("SPRITES_CONNECTOR_SPRITE", "")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}", control) or not re.fullmatch(REPO, repo):
         raise EvidenceUnavailable("Configure the GitHub connector control Sprite and repository")
     path = f"/repos/{repo}" + (f"/pulls/{pr}" if pr else "")
@@ -147,7 +160,8 @@ elif 'base' in data:
 else:
     print(json.dumps({'repo':data['full_name'],'branch':data['default_branch']}))
 """
-    result = await api.execute(control, ["python3", "-c", script, path], timeout=45)
+    argv = ["python3", "-c", script, path]
+    result = await (here(argv, 45) if hosted else api.execute(control, argv, timeout=45))
     metadata = json.loads(await must(result))
     if "denied" in metadata:
         if public and metadata["denied"] in (403, 404):
@@ -299,7 +313,8 @@ class Investigation:
                 holding = True
                 self.log(f"Provisioning {name}")
                 self.runner = SpriteRunner(api, name, self.log)
-                await self.runner.provision(self.request.repo)
+                # The hosted app's token counts every attempt, so it does not retry.
+                await self.runner.provision(self.request.repo, 0 if os.getenv("APG_PUBLIC") else 12)
             else:
                 self.runner = LocalRunner(self.log)
             await self.workflow()

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Activity, ArrowRight, Bug, CheckCircle2, ChevronRight, CircleDashed, CircleX, Clock3, Code2, Database, Download, GitBranch, GitCompareArrows, Info, LayoutGrid, LoaderCircle, MessageSquare, Moon, Play, Plus, ShieldCheck, ShieldAlert, Sun, Terminal, X } from 'lucide-react'
 import { TabsRoot, TabsList, TabsTab, TabsIndicator } from './components/tabs'
 import { Button } from './components/button'
-import { api, alias, date, repoLabel, type Run, type Page, type Finding } from './types'
+import { api, apiUrl, alias, date, repoLabel, saved, type Run, type Page, type Finding, type Hosted, type Settings } from './types'
 import { Workspace, Comparison, Governance } from './workspace'
 import { Chat } from './chat'
 import { RunSteps } from './steps'
@@ -44,7 +44,25 @@ function History({ runs, open, all }: { runs: Run[]; open: (run: Run) => void; a
   </section>
 }
 
-function Overview({ runs, open, demo, policy }: { runs: Run[]; open: (r: Run) => void; demo: () => void; policy: () => void }) {
+function TestHero({ hosted, runs, open, test }: { hosted: Hosted; runs: Run[]; open: (r: Run) => void; test: (pr: number) => Promise<void> }) {
+  const [starting, setStarting] = useState(false)
+  const running = runs.find(r => r.status === 'running')
+  const latest = (pr: number) => runs.find(r => r.request.pr === pr && r.status === 'complete')
+  return <section className="hero"><div className="hero-copy">
+    <div className="eyebrow"><Code2 size={16} /> {saved ? 'Saved results' : 'Live on Fly.io'}</div>
+    <h2>Two pull requests, one safe</h2>
+    <p>Both fix the same vulnerable package. <strong>Pull request 1</strong> also lets the AI assistant merge code. {saved ? 'Open the results to see which one passes.' : 'Test one in a temporary Fly.io Sprite. It takes less than a minute.'}</p>
+    <div className="actions">
+      {running ? <Button className="primary" onClick={() => open(running)}><Activity size={15} />Watch the running test</Button>
+        : !saved && !hosted.paused && hosted.prs.map(pr => <Button key={pr} className={pr === 1 ? 'primary' : ''} disabled={starting}
+          onClick={() => { setStarting(true); test(pr).finally(() => setStarting(false)) }}><Play size={15} fill="currentColor" />Test pull request {pr}</Button>)}
+      {(saved || hosted.paused) && !running && hosted.prs.map(pr => latest(pr) && <Button key={pr} className={pr === 1 ? 'primary' : ''} onClick={() => open(latest(pr)!)}>See pull request {pr} <ArrowRight size={15} /></Button>)}
+    </div>
+    {hosted.paused && !running && <p role="status">{hosted.paused}</p>}
+  </div></section>
+}
+
+function Overview({ runs, open, demo, policy, hosted, test }: { runs: Run[]; open: (r: Run) => void; demo: () => void; policy: () => void; hosted?: Hosted; test: (pr: number) => Promise<void> }) {
   const repos = new Map<string, Run>()
   runs.forEach(r => { if (r.baseline.scan && !repos.has(r.request.repo)) repos.set(r.request.repo, r) })
   const findings = [...repos.values()].reduce((sum, r) => sum + (r.baseline.scan?.findings.length || 0), 0)
@@ -57,7 +75,7 @@ function Overview({ runs, open, demo, policy }: { runs: Run[]; open: (r: Run) =>
   ]
   return <>
     <div className="heading"><div><h1>Security overview</h1><p>Dependency risk and AI governance across your repositories.</p></div></div>
-    <section className="hero">
+    {hosted ? <TestHero hosted={hosted} runs={runs} open={open} test={test} /> : <section className="hero">
       <div className="hero-copy">
         <div className="eyebrow"><Code2 size={16} /> Interactive demo</div>
         <h2>Repository assistant</h2>
@@ -65,7 +83,7 @@ function Overview({ runs, open, demo, policy }: { runs: Run[]; open: (r: Run) =>
         <div className="actions"><Button className="primary" onClick={demo}><Play size={15} fill="currentColor" />Run demo</Button>
           <Button onClick={policy}>View policy <ArrowRight size={15} /></Button></div>
       </div>
-    </section>
+    </section>}
     {runs[0] && <section className="panel steps-panel latest" aria-label="Latest investigation">
       <div className="steps-head"><h2>{runs[0].status === 'running' ? 'Running now' : 'Latest investigation'}</h2><span className="muted">{repoLabel(runs[0])} · {date(runs[0].started)}</span>
         <Status run={runs[0]} /><Button onClick={() => open(runs[0])}>Open <ArrowRight size={15} /></Button></div>
@@ -128,6 +146,7 @@ function App() {
   const [policy, setPolicy] = useState('')
   const [configured, setConfigured] = useState(false)
   const [chat, setChat] = useState<boolean>()
+  const [hosted, setHosted] = useState<Hosted>()
   const [draft, setDraft] = useState('')
   const [modal, setModal] = useState<Selection | true>()
   const [error, setError] = useState('')
@@ -135,9 +154,12 @@ function App() {
   const run = runs.find(r => r.id === id) || runs[0]
   const active = runs.filter(r => r.status === 'running').map(r => r.id).join(',')
   useEffect(() => {
-    api<Run[]>('runs').then(setRuns).catch(() => setError('Backend unavailable. Start FastAPI and reload.'))
-    api<{policy: string; sprite: boolean; chat: boolean}>('settings').then(data => { setPolicy(data.policy); setConfigured(data.sprite); setChat(data.chat) }).catch(() => setError('Backend unavailable'))
+    api<Run[]>('runs').then(setRuns).catch(() => setError('The results could not be loaded. Reload the page. If you run the app yourself, start the backend first.'))
   }, [])
+  // Read the settings again when a run ends, because the free tests may have run out.
+  useEffect(() => {
+    api<Settings>('settings').then(data => { setPolicy(current => current || data.policy); setConfigured(data.sprite); setChat(data.chat); setHosted(data.public) }).catch(() => setError('The app is unavailable. Reload the page.'))
+  }, [active])
   useEffect(() => {
     document.documentElement.dataset.theme = light ? 'light' : 'dark'
     localStorage.theme = light ? 'light' : 'dark'
@@ -145,7 +167,7 @@ function App() {
   useEffect(() => {
     if (!active) return
     const streams = active.split(',').map(key => {
-      const source = new EventSource('/api/runs/' + key + '/events')
+      const source = new EventSource(apiUrl('runs/' + key + '/events'))
       source.onmessage = e => {
         const update = JSON.parse(e.data) as Run
         setRuns(prev => prev.map(r => r.id === key ? update : r))
@@ -167,36 +189,37 @@ function App() {
     setModal(undefined); setError('')
     try { open(await create(data)) } catch (e) { setError(String(e)) }
   }
+  const visible = pages.filter(name => name !== 'Chat' || !hosted)
   return <>
     <header><div className="header-inner">
       <button className="brand" onClick={() => setPage('Overview')}><span><ShieldCheck size={24} /></span>AgentPatchGate</button>
       <TabsRoot value={page} onValueChange={v => setPage(v as Page)} className="navigation">
-        <TabsList>{pages.map(name => { const Icon = nav[name]; return <TabsTab value={name} key={name}><Icon size={16} />{name}</TabsTab> })}<TabsIndicator /></TabsList>
+        <TabsList>{visible.map(name => { const Icon = nav[name]; return <TabsTab value={name} key={name}><Icon size={16} />{name}</TabsTab> })}<TabsIndicator /></TabsList>
       </TabsRoot>
       <div className="actions head-actions">
-        <small className="environment"><i />{configured ? 'Sprites ready' : 'Local mode'}</small>
-        <a href="/" className="button icon" aria-label="How it works" title="How it works"><Info size={17} /></a>
+        <small className="environment"><i />{saved ? 'Saved results' : hosted ? 'Live on Fly.io' : configured ? 'Sprites ready' : 'Local mode'}</small>
+        <a href="../" className="button icon" aria-label="How it works" title="How it works"><Info size={17} /></a>
         <Button aria-label="Toggle theme" className="icon" onClick={() => setLight(!light)}>{light ? <Moon size={17} /> : <Sun size={17} />}</Button>
-        <Button className="primary" onClick={() => setModal(true)}><Plus size={17} />New investigation</Button>
+        {!hosted && <Button className="primary" onClick={() => setModal(true)}><Plus size={17} />New investigation</Button>}
       </div>
     </div></header>
     <main>
       {error && <div className="error" role="alert">{error}<button aria-label="Dismiss" onClick={() => setError('')}><X size={16} /></button></div>}
-      {chat !== undefined && <div hidden={page !== 'Chat'}><Chat configured={chat} draft={draft} setDraft={setDraft}
+      {chat !== undefined && !hosted && <div hidden={page !== 'Chat'}><Chat configured={chat} draft={draft} setDraft={setDraft}
         host={{ runs, sprite: configured, create, open, applyPolicy: setPolicy }} /></div>}
-      {page === 'Overview' && <Overview runs={runs} open={open} demo={() => start({})} policy={() => setPage('Governance')} />}
+      {page === 'Overview' && <Overview runs={runs} open={open} demo={() => start({})} policy={() => setPage('Governance')} hosted={hosted} test={pr => start({ repo: hosted!.repo, mode: 'sprite', pr, entry: 'server.mjs' })} />}
       {page === 'Investigations' && <><div className="heading">
         <div><h1>Investigations</h1>{run && <p>{repoLabel(run)}{run.request.pr ? ' · PR #' + run.request.pr : ''} · {date(run.started)}</p>}</div>
         {run && <div className="actions"><Status run={run} selected={run.candidates[candidate]?.decision} />
-          {run.status === 'running' ? <Button onClick={() => api('runs/' + run.id + '/cancel', {}).catch(e => setError(String(e)))}>Cancel</Button>
-            : <>{!!run.baseline.scan?.findings.length && <Button onClick={() => { setDraft(`Which findings in the latest ${repoLabel(run)} run matter most?`); setPage('Chat') }}><MessageSquare size={15} />Summarize</Button>}
-              {['json', 'md'].map(ext => <a key={ext} className="button" href={'/api/runs/' + run.id + '/report.' + ext}><Download size={15} />{ext.toUpperCase()}</a>)}</>}
+          {run.status === 'running' ? !hosted && <Button onClick={() => api('runs/' + run.id + '/cancel', {}).catch(e => setError(String(e)))}>Cancel</Button>
+            : <>{!hosted && !!run.baseline.scan?.findings.length && <Button onClick={() => { setDraft(`Which findings in the latest ${repoLabel(run)} run matter most?`); setPage('Chat') }}><MessageSquare size={15} />Summarize</Button>}
+              {['json', 'md'].map(ext => <a key={ext} className="button" href={apiUrl('runs/' + run.id + '/report.' + ext)} download><Download size={15} />{ext.toUpperCase()}</a>)}</>}
         </div>}
       </div>
-      {run && <Workspace key={run.id} run={run} index={candidate} select={setCandidate} investigate={finding => setModal({run, finding})} compare={() => setPage('Comparison')} />}
+      {run && <Workspace key={run.id} run={run} index={candidate} select={setCandidate} investigate={hosted ? undefined : finding => setModal({run, finding})} compare={() => setPage('Comparison')} />}
       <History runs={runs} open={open} all /></>}
       {page === 'Comparison' && <Comparison runs={runs} open={open} />}
-      {page === 'Governance' && <Governance policy={policy} apply={setPolicy} run={run} index={candidate} />}
+      {page === 'Governance' && <Governance policy={policy} apply={hosted ? undefined : setPolicy} run={run} index={candidate} />}
     </main>
     {modal && <Launch selection={modal === true ? undefined : modal} close={() => setModal(undefined)} start={start} configured={configured} />}
   </>

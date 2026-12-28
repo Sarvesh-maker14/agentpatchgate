@@ -4,6 +4,10 @@
 
 AgentPatchGate is a release gate for AI assistants. It tests npm security pull requests in disposable Fly.io Sprites. A control Sprite uses Fly's GitHub connector to get a pull request's exact base and head commits. A fresh worker Sprite, with a limited network and no connector access, tests the base, restores a checkpoint, then tests the head. The gate compares vulnerability scans, builds, tests and the assistant's permissions, and rejects a patch that grants unapproved access even when it fixes every known vulnerability.
 
+## Live app
+
+[Open it on Fly.io](https://patchgate-control-caksb.sprites.app), or see the [static copy](https://sarvesh-maker14.github.io/agentpatchgate/) of the saved results. The whole app, including the vulnerability scanner, runs on the control Sprite. Pull request code runs only in temporary worker Sprites.
+
 ## Demo video
 
 [Watch it on YouTube](https://www.youtube.com/watch?v=u3uSOEBHckU).

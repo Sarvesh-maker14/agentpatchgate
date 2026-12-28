@@ -101,7 +101,7 @@ h3 { font-size: 15px; margin-bottom: 14px }
 p, small, .muted { color: var(--muted) }
 p { line-height: 1.65; margin-top: 6px }
 small { font-size: 12px; font-weight: 440; letter-spacing: normal }
-.hero { border: 1px solid #2d2a39; border-radius: 14px; overflow: hidden; background: #050609 url('/gate.png') right center / 83% auto no-repeat; color: #f4f2ff }
+.hero { border: 1px solid #2d2a39; border-radius: 14px; overflow: hidden; background: #050609 url('./gate.png') right center / 83% auto no-repeat; color: #f4f2ff }
 .hero-copy { padding: 30px 34px; max-width: 52% }
 .eyebrow { color: #c0a7ff; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase }
 .hero h2 { margin-top: 13px; font-size: 26px; line-height: 1.3 }

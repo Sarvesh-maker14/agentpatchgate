@@ -20,6 +20,10 @@ class EvidenceUnavailable(Exception):
     pass
 
 
+class WorkerRefused(EvidenceUnavailable):
+    """Fly.io would not create a worker, so nothing was tested."""
+
+
 @dataclass
 class Result:
     code: int
@@ -143,21 +147,23 @@ class SpriteRunner:
         self.log = log
         self.work = "/home/sprite/workspace"
 
-    async def provision(self, repo: str):
-        for attempt in range(13):
+    async def provision(self, repo: str, retries: int = 12):
+        for attempt in range(retries + 1):
             try:
                 await self.api.operation("sprites", {"name": self.name})
                 break
             except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 403:
+                    raise WorkerRefused("Fly.io refused another Sprite (HTTP 403). The token does not allow it") from exc
                 if exc.response.status_code != 402:
                     raise
                 # A deleted Sprite counts towards the plan limit for a few seconds.
-                if attempt < 12:
+                if attempt < retries:
                     if not attempt:
                         self.log("Fly.io has no free Sprite yet. Retrying for up to a minute")
                     await asyncio.sleep(5)
                     continue
-                raise EvidenceUnavailable("Fly.io refused another Sprite (HTTP 402). Wait for other Sprites to stop, "
+                raise WorkerRefused("Fly.io refused another Sprite (HTTP 402). Wait for other Sprites to stop, "
                                           "or check the plan limit and credit in the Fly.io dashboard") from exc
         metadata = await self.api.client.get(f"sprites/{self.name}")
         metadata.raise_for_status()

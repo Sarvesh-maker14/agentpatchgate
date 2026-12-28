@@ -1,6 +1,6 @@
 # Fly.io Sprites setup
 
-The backend uses the [Sprites 2 HTTP API](https://docs.fly.io/sprites/api/2026-12-01) with the `Sprites-Api-Version: 2026-12-01` header. The control Sprite runs only the connector lookup. The disposable worker runs repository code and has no connector access.
+The backend uses the [Sprites 2 HTTP API](https://docs.fly.io/sprites/api/2026-12-01) with the `Sprites-Api-Version: 2026-12-01` header. When you run the app on your computer, the control Sprite runs only the connector lookup. The hosted copy runs the whole app there. The disposable worker runs repository code and has no connector access.
 
 ## Configure the control Sprite
 
@@ -29,6 +29,20 @@ Each investigation creates a random `apg-<run ID>` worker. The controller checks
 
 If the controller loses connectivity or is killed, inspect `fly sprites list` and the recorded worker name in the JSON report. Remove only the matching disposable worker with `fly sprites destroy -s WORKER_NAME`. The dedicated control Sprite is persistent.
 
+## Host the app on the control Sprite
+
+```sh
+cd frontend && npm run build && cd ..
+python scripts/deploy_sprite.py            # install or update
+python scripts/deploy_sprite.py --public   # also open the web address to everyone
+```
+
+The script uploads the build, installs the Python packages and OSV-Scanner 2.8.1 (checked by SHA-256), and starts the app as the Sprite's `http` service. `APG_PUBLIC` holds the web address and turns on the rules in `backend/app/public.py`. The server then accepts only the two test pull requests with the default policy, one at a time, 5 a day and 20 in total. Chat, policy changes, cancellation and every other repository are refused.
+
+The token in your `.env` never leaves your computer. The script gives the Sprite its own token, which works only on Sprites named `apg-*`, can create 20 at most, and expires on January 15, 2027. Fly.io counts every attempt, so the hosted app does not retry. The control Sprite also gets a $0.40 monthly spend limit. If Fly.io refuses a new worker, the page shows a note in place of the test buttons, and saved results still work.
+
+`frontend/dist-landing` is published on the `gh-pages` branch as a backup that does not depend on Fly.io.
+
 ## Verification status
 
 Tested on December 26, 2026 with a live GitHub connector limited to `/repos/superfly/sprites-docs`.
@@ -55,5 +69,7 @@ On December 27, 2026, two live pull request investigations completed on the publ
 | [2](https://github.com/Sarvesh-maker14/agentpatchgate-fixture/pull/2): upgrades lodash only | `f91176b` | `9040925` | APPROVE. All 4 advisories fixed and all 5 policies passed. | 83 seconds |
 
 Both workers were deleted. To repeat a check, enter `Sarvesh-maker14/agentpatchgate-fixture`, the pull request number and the entry point `server.mjs`. Your own connector must allow these paths.
+
+On December 28, 2026, the hosted copy ran both pull requests again on `patchgate-control`. Pull request 1 was rejected in 26 seconds and pull request 2 approved in 27. The workers were deleted, and both runs together used less than $0.001 of CPU and memory. The Sprite's limited token was refused on `patchgate-control` and on names outside `apg-*`.
 
 Not yet run live: remediation of a GitHub repository, where AgentPatchGate writes the upgrade itself.

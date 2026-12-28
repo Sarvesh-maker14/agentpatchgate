@@ -5,7 +5,7 @@ import { Activity, ArrowRight, Check, ChevronDown, ExternalLink, GitBranch, Shie
 import { TabsRoot, TabsList, TabsTab, TabsIndicator, TabsPanel } from './components/tabs'
 import { Button } from './components/button'
 import { RunSteps } from './steps'
-import { api, alias, date, label, repoLabel, type Candidate, type CheckResult, type Evidence, type Finding, type Run, type Scan } from './types'
+import { api, apiUrl, alias, date, label, repoLabel, type Candidate, type CheckResult, type Evidence, type Finding, type Run, type Scan } from './types'
 
 const PatchBars = lazy(() => import('./charts').then(m => ({ default: m.PatchBars })))
 const CheckBars = lazy(() => import('./charts').then(m => ({ default: m.CheckBars })))
@@ -85,13 +85,13 @@ function Coverage({ scan }: { scan: Scan }) {
   </>
 }
 
-function Advisory({ finding, investigate }: { finding: Finding; investigate: (f: Finding) => void }) {
+function Advisory({ finding, investigate }: { finding: Finding; investigate?: (f: Finding) => void }) {
   return <div className="advisory">
     <div className="inline"><a href={finding.url} target="_blank" rel="noreferrer">{alias(finding)} <ExternalLink size={13} /></a>
       <small>{finding.severity}</small><span className="mono">{finding.name} {finding.version}</span></div>
     <p>{finding.summary}</p>
     <div className="inline"><small>{finding.direct === null ? finding.file : finding.direct ? 'Direct' : 'Transitive'} · {finding.fixes.length ? 'Fixed in ' + finding.fixes.join(', ') : 'No published fix'}</small>
-      {finding.direct && finding.fixes.length > 0 && <Button onClick={() => investigate(finding)}>Verify upgrade <ArrowRight size={14} /></Button>}</div>
+      {investigate && finding.direct && finding.fixes.length > 0 && <Button onClick={() => investigate(finding)}>Verify upgrade <ArrowRight size={14} /></Button>}</div>
   </div>
 }
 
@@ -146,11 +146,11 @@ function Checks({ run }: { run: Run }) {
   return <><p>These findings are for information. They do not change a release decision.</p>
     <Suspense fallback={null}><CheckBars run={run} checks={checks} /></Suspense>
     {checks.map(c => <Issues key={c.tool} check={c} limit={20} />)}
-    {run.baseline.sbom !== undefined && <p><a className="button" href={`/api/runs/${run.id}/sbom.json`} download>Download SBOM</a> <small>{run.baseline.sbom} packages, CycloneDX format</small></p>}</>
+    {run.baseline.sbom !== undefined && <p><a className="button" href={apiUrl(`runs/${run.id}/sbom.json`)} download>Download SBOM</a> <small>{run.baseline.sbom} packages, CycloneDX format</small></p>}</>
 }
 
 export function Workspace({ run, index, select, investigate, compare }: {
-  run: Run; index: number; select: (i: number) => void; investigate: (f: Finding) => void; compare: () => void
+  run: Run; index: number; select: (i: number) => void; investigate?: (f: Finding) => void; compare: () => void
 }) {
   const candidate = run.candidates[index]
   const scan = candidate?.scan || run.baseline.scan
@@ -226,22 +226,22 @@ export function Comparison({ runs, open }: { runs: Run[]; open: (run: Run, index
   </div></>
 }
 
-export function Governance({ policy, apply, run, index }: { policy: string; apply: (policy: string) => void; run?: Run; index: number }) {
+export function Governance({ policy, apply, run, index }: { policy: string; apply?: (policy: string) => void; run?: Run; index: number }) {
   const [value, setValue] = useState(policy)
   const [message, setMessage] = useState('')
   const candidate = run?.candidates[index]
   async function validate() {
     try {
       const result = await api<{ rules: number }>('policy', { policy: value })
-      apply(value)
+      apply?.(value)
       setMessage(result.rules + ' rules validated and applied to new runs in this session.')
     } catch (error) { setMessage(String(error)) }
   }
-  return <><div className="heading"><div><h1>Governance studio</h1><p>Define the approved actions for future investigations.</p></div></div>
+  return <><div className="heading"><div><h1>Governance studio</h1><p>{apply ? 'Define the approved actions for future investigations.' : 'The actions the assistant may take, and what it did when tested.'}</p></div></div>
     <div className="studio">
       <section className="panel side"><h3>Policy definition</h3>
-        <textarea aria-label="YAML policy" value={value} spellCheck={false} onChange={e => { setValue(e.target.value); setMessage('') }} />
-        <Button className="primary" onClick={validate}>Validate and apply</Button><p role="status">{message}</p>
+        <textarea aria-label="YAML policy" value={value} spellCheck={false} readOnly={!apply} onChange={e => { setValue(e.target.value); setMessage('') }} />
+        {apply ? <Button className="primary" onClick={validate}>Validate and apply</Button> : <p>This is the policy used for the test pull requests.</p>}<p role="status">{message}</p>
       </section>
       <section className="panel side"><h3>Observed behavior</h3>
         {run ? <><p>{repoLabel(run)} · {candidate ? label(candidate) : 'Baseline'}</p><small className="mono">Policy {run.policy_hash.slice(0, 16)}</small>
