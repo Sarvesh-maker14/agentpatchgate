@@ -109,21 +109,30 @@ def compare(before: dict, after: dict):
                          if old_versions.get(path) != new_versions.get(path)])
 
 
-async def public_metadata(repo: str) -> dict:
-    """Look up a public repository without credentials."""
-    async with httpx.AsyncClient(timeout=20) as client:
-        response = await client.get(f"https://api.github.com/repos/{repo}", headers={"User-Agent": "AgentPatchGate"})
+async def public_metadata(repo: str, pr: int | None = None) -> dict:
+    """Look up a public repository, and one of its pull requests, without credentials."""
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "AgentPatchGate"}) as client:
+        response = await client.get(f"https://api.github.com/repos/{repo}")
+        pull = await client.get(f"https://api.github.com/repos/{repo}/pulls/{pr}") if pr and response.status_code == 200 else None
     if response.status_code in (301, 302, 307, 308):
         raise EvidenceUnavailable("This repository was renamed or moved. Enter its current owner/repository")
     if response.status_code == 404:
         raise EvidenceUnavailable("Repository not found, or it is private")
-    if response.status_code in (403, 429):
+    if any(r.status_code in (403, 429) for r in (response, pull) if r is not None):
         raise EvidenceUnavailable("GitHub is limiting public lookups. Try again within an hour")
     response.raise_for_status()
     data = response.json()
     if data.get("private") is not False:
         raise EvidenceUnavailable("Only public repositories can be scanned")
-    return {"repo": data["full_name"], "branch": data["default_branch"], "via": "public API"}
+    found = {"repo": data["full_name"], "branch": data["default_branch"], "via": "public API"}
+    if pull is not None:
+        if pull.status_code == 404:
+            raise EvidenceUnavailable(f"Pull request {pr} was not found")
+        pull.raise_for_status()
+        found |= {key: pull.json()[key]["sha"] for key in ("base", "head")}
+        if not all(SHA.fullmatch(found[key]) for key in ("base", "head")):
+            raise EvidenceUnavailable("GitHub returned an unexpected revision")
+    return found
 
 
 async def here(argv: list[str], timeout: int) -> Result:
@@ -200,10 +209,11 @@ async def explain(report: dict) -> str:
 
 
 class Investigation:
-    def __init__(self, report: dict, policy: Policy, publish: Callable[[str, str], None]):
+    def __init__(self, report: dict, policy: Policy, publish: Callable[[str, str], None], visitor_token: str = ""):
         self.report = report
         self.policy = policy
         self.publish = publish
+        self.visitor_token = visitor_token
         self.request = Request.model_validate(report["request"])
         self.demo = self.request.repo == "demo"
         self.runner: LocalRunner | SpriteRunner
@@ -294,27 +304,34 @@ class Investigation:
         holding = False
         try:
             if self.request.mode == "sprite":
-                token = os.environ.get("SPRITES_TOKEN")
+                hosted = bool(os.getenv("APG_PUBLIC"))
+                token = self.visitor_token or ("" if self.report.get("private") else os.environ.get("SPRITES_TOKEN"))
                 if not token:
                     raise EvidenceUnavailable("SPRITES_TOKEN is required for Sprite execution")
                 api = SpritesAPI(token)
                 repo = os.environ.get("SPRITES_DEMO_REPO", "") if self.demo else self.request.repo
-                self.log("Reading GitHub metadata via the control Sprite connector")
-                self.report["github"] = await github(api, repo, self.request.pr, self.request.scan_only and not self.demo)
-                if self.report["github"].get("via"):
+                if self.visitor_token:
+                    self.log("Reading GitHub metadata from GitHub's public API")
+                    self.report["github"] = await public_metadata(repo, self.request.pr)
+                else:
+                    self.log("Reading GitHub metadata via the control Sprite connector")
+                    self.report["github"] = await github(api, repo, self.request.pr, self.request.scan_only and not self.demo)
+                if self.report["github"].get("via") and not self.visitor_token:
                     self.log("Connector access is limited to other repositories. Used GitHub's public API without credentials")
                 if self.request.pr:
-                    self.log(f"Connector returned base {self.report['github']['base'][:7]} and head {self.report['github']['head'][:7]} for pull request {self.request.pr}")
+                    source = "GitHub" if self.visitor_token else "Connector"
+                    self.log(f"{source} returned base {self.report['github']['base'][:7]} and head {self.report['github']['head'][:7]} for pull request {self.request.pr}")
                 name = "apg-" + self.report["id"]
                 self.report["worker"] = name
-                if WORKERS.locked():
-                    self.log("Waiting for another Sprite run to finish")
-                await WORKERS.acquire()
-                holding = True
+                if not hosted:  # The hosted app limits runs before they start.
+                    if WORKERS.locked():
+                        self.log("Waiting for another Sprite run to finish")
+                    await WORKERS.acquire()
+                    holding = True
                 self.log(f"Provisioning {name}")
                 self.runner = SpriteRunner(api, name, self.log)
-                # The hosted app's token counts every attempt, so it does not retry.
-                await self.runner.provision(self.request.repo, 0 if os.getenv("APG_PUBLIC") else 12)
+                # Limited tokens count every attempt, so the hosted app does not keep retrying.
+                await self.runner.provision(self.request.repo, 0 if hosted else 12)
             else:
                 self.runner = LocalRunner(self.log)
             await self.workflow()

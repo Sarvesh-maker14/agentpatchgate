@@ -283,8 +283,8 @@ def test_hosted_copy_runs_only_the_two_test_pull_requests(monkeypatch, tmp_path)
             assert client.post("/api/runs", json=test | changed).status_code == 403, changed
         assert client.post("/api/runs", json={}).status_code == 403
         assert client.post("/api/runs", json=test, headers={"origin": "https://other.test"}).status_code == 403
-        assert client.post("/api/policy", json={"policy": test["repo"]}).status_code == 403
-        assert client.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}]}).status_code == 403
+        assert client.post("/api/policy", json={"policy": test["repo"]}).status_code == 401
+        assert client.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}]}).status_code == 401
         assert client.post("/api/runs/x/cancel", json={}).status_code == 403
         assert client.get("/docs").status_code == client.get("/openapi.json").status_code == 404
         assert "frame-ancestors 'none'" in client.get("/api/settings").headers["content-security-policy"]
@@ -309,3 +309,126 @@ def test_hosted_copy_limits(monkeypatch):
     with pytest.raises(HTTPException) as busy:
         public.authorize(request, [old | {"status": "running"}])
     assert busy.value.status_code == 429
+
+
+def test_visitor_runs_are_private_and_keys_leave_no_trace(monkeypatch, tmp_path, caplog):
+    marker = "marker-key-0123456789"
+    monkeypatch.setenv("APG_PUBLIC", "https://gate.test")
+    monkeypatch.setenv("SPRITES_TOKEN", "owner-token")
+    monkeypatch.setattr(main, "DB", tmp_path / "visitor.sqlite3")
+    monkeypatch.setattr(public, "private", {})
+    used = []
+
+    class API:
+        def __init__(self, token):
+            used.append(token)
+            self.client = httpx.AsyncClient()
+
+    async def refuse(runner, repo, retries):
+        runner.log(f"echo {marker}")
+        raise EvidenceUnavailable("No Sprite")
+
+    async def lookup(repo, pr):
+        return {"repo": repo, "branch": "main", "via": "public API"}
+
+    async def close(runner):
+        pass
+
+    monkeypatch.setattr(pipeline, "SpritesAPI", API)
+    monkeypatch.setattr(SpriteRunner, "provision", refuse)
+    monkeypatch.setattr(SpriteRunner, "close", close)
+    monkeypatch.setattr(pipeline, "public_metadata", lookup)
+    monkeypatch.setattr(pipeline, "github", lambda *a: pytest.fail("the owner's connector was used"))
+    body, headers = {"mode": "sprite", "repo": "octocat/Hello-World", "scan_only": True}, {"x-worker-token": marker}
+    with TestClient(main.app) as client:
+        assert client.post("/api/runs", json={}, headers=headers).status_code == 403
+        assert client.post("/api/runs", json=body, headers={"x-worker-token": "has a space"}).status_code == 422
+        created = client.post("/api/runs", json=body, headers=headers).json()
+        events = client.get(f"/api/runs/{created['id']}/events").text
+        assert "No Sprite" in events and "[redacted]" in events
+        assert used == [marker]
+        assert created["id"] not in client.get("/api/runs").text
+        texts = [events, client.get(f"/api/runs/{created['id']}/report.md").text, client.get(f"/api/runs/{created['id']}/report.json").text]
+        assert all(marker not in t and "owner-token" not in t for t in texts)
+        assert client.get("/api/settings").json()["public"]["paused"] == ""
+    assert marker.encode() not in (tmp_path / "visitor.sqlite3").read_bytes() and created["id"].encode() not in (tmp_path / "visitor.sqlite3").read_bytes()
+    assert marker not in caplog.text
+
+
+def test_visitor_run_never_uses_the_owner_token(monkeypatch):
+    monkeypatch.setenv("APG_PUBLIC", "https://gate.test")
+    monkeypatch.setenv("SPRITES_TOKEN", "owner-token")
+    monkeypatch.setattr(pipeline, "SpritesAPI", lambda token: pytest.fail("a token was used"))
+    request = Request(mode="sprite", repo="octocat/Hello-World", scan_only=True)
+    with pytest.raises(EvidenceUnavailable):
+        asyncio.run(Investigation({"id": "x", "request": request.model_dump(), "private": True}, None, lambda *_: None).run())
+
+
+@pytest.mark.parametrize("provider", public.PROVIDERS)
+def test_visitor_ai_keys_go_only_to_the_chosen_service(monkeypatch, tmp_path, provider):
+    marker, seen = "marker-key-0123456789", []
+    monkeypatch.setenv("APG_PUBLIC", "https://gate.test")
+    monkeypatch.setattr(main, "DB", tmp_path / "ai.sqlite3")
+    monkeypatch.setattr(public, "checked", [])
+    status = {"code": 200}
+
+    def respond(request):
+        seen.append(request)
+        if request.method == "GET":
+            return httpx.Response(status["code"], json={"data": []})
+        return httpx.Response(200, text='data: {"choices": [{"delta": {"content": "Hello"}}]}\n\ndata: [DONE]\n\n')
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **_: real(transport=httpx.MockTransport(respond)))
+    for model in public.PROVIDERS[provider]["models"]:
+        headers = {"x-ai-provider": provider, "x-ai-model": model, "x-ai-key": marker}
+        with TestClient(main.app) as client:
+            assert client.post("/api/keys/check", json={}, headers=headers).json()["ok"]
+            text = client.post("/api/chat", json={"messages": [{"role": "user", "content": "Hi"}]}, headers=headers).text
+            assert "Hello" in text and "done" in text and marker not in text
+            assert client.post("/api/chat", json={"messages": [{"role": "user", "content": "Hi"}]}, headers=headers | {"x-ai-model": "other"}).status_code == 401
+            status["code"] = 401
+            refused = client.post("/api/keys/check", json={}, headers=headers)
+            assert refused.status_code == 422 and marker not in refused.text
+            status["code"] = 200
+    assert all(str(r.url).startswith(public.PROVIDERS[provider]["base"]) and marker not in str(r.url) for r in seen)
+    assert all(r.headers["authorization"] == "Bearer " + marker for r in seen)
+
+
+@pytest.mark.parametrize("status", (401, 402, 403))
+def test_refused_worker_pauses_free_tests(monkeypatch, tmp_path, status):
+    monkeypatch.setenv("APG_PUBLIC", "https://gate.test")
+    monkeypatch.setenv("SPRITES_TOKEN", "owner-token")
+    monkeypatch.setattr(main, "DB", tmp_path / "refused.sqlite3")
+    attempts = []
+
+    class API(SpritesAPI):
+        def __init__(self, token):
+            super().__init__(token)
+            self.client = httpx.AsyncClient(base_url="https://api.test/", transport=httpx.MockTransport(
+                lambda r: attempts.append(r.method) or httpx.Response(404 if r.method == "DELETE" else status)))
+
+    async def lookup(*_):
+        return {"repo": public.REPO, "base": "a" * 40, "head": "b" * 40}
+
+    monkeypatch.setattr(pipeline, "SpritesAPI", API)
+    monkeypatch.setattr(pipeline, "github", lookup)
+    with TestClient(main.app) as client:
+        created = client.post("/api/runs", json={"mode": "sprite", "repo": public.REPO, "pr": 1, "entry": "server.mjs"}).json()
+        assert '"refused": true' in client.get(f"/api/runs/{created['id']}/events").text
+        assert attempts.count("POST") == 1  # Every attempt uses up the token's limit.
+        assert "can't create" in client.get("/api/settings").json()["public"]["paused"]
+        assert [r["decision"] for r in client.get("/api/runs").json()] == ["APPROVE", "REJECT"]
+
+
+def test_private_results_are_deleted(monkeypatch):
+    monkeypatch.setattr(public, "KEEP_SECONDS", 0.01)
+    monkeypatch.setattr(public, "private", {"a": {}, "b": {}})
+    monkeypatch.setattr(public, "sboms", {"a": "{}"})
+
+    async def wait():
+        public.forget_later("a")
+        await asyncio.sleep(0.05)
+
+    asyncio.run(wait())
+    assert public.private == {"b": {}} and not public.sboms

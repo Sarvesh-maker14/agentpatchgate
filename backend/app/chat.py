@@ -5,6 +5,7 @@ import os
 import re
 from collections import Counter
 from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -26,6 +27,7 @@ class Message(BaseModel):
 
 class Chat(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=40)
+    runs: list[str] = Field(default=[], max_length=10)  # The visitor's own private runs, on the hosted copy.
 
     @model_validator(mode="after")
     def ends_with_user(self):
@@ -38,8 +40,19 @@ class ChatError(Exception):
     pass
 
 
-def configured() -> bool:
-    return bool(os.getenv("APG_LLM_URL") and os.getenv("APG_LLM_MODEL"))
+@dataclass
+class Model:
+    url: str
+    name: str
+    key: str = field(default="", repr=False)
+    options: dict = field(default_factory=dict)
+    can_refuse_tools: bool = True
+    visitor: bool = False
+
+
+def configured() -> Model | None:
+    url, name = os.getenv("APG_LLM_URL"), os.getenv("APG_LLM_MODEL")
+    return Model(url, name, os.getenv("APG_LLM_KEY", "")) if url and name else None
 
 
 def function(name: str, description: str, properties: dict, required: list[str]) -> dict:
@@ -153,20 +166,21 @@ def use_tool(name: str, arguments: str, history: Callable) -> tuple[dict, str]:
     return {"error": "Unknown tool"}, "Not available"
 
 
-async def complete(client: httpx.AsyncClient, messages: list[dict], tools: bool) -> AsyncIterator[tuple[str, object]]:
+async def complete(client: httpx.AsyncClient, model: Model, messages: list[dict], tools: bool) -> AsyncIterator[tuple[str, object]]:
     """Stream one model turn as text, then its tool calls."""
-    headers = {"Authorization": "Bearer " + os.environ["APG_LLM_KEY"]} if os.getenv("APG_LLM_KEY") else {}
-    body = {"model": os.environ["APG_LLM_MODEL"], "messages": messages, "stream": True, "tools": TOOLS,
-            "tool_choice": "auto" if tools else "none"}
+    headers = {"Authorization": "Bearer " + model.key} if model.key else {}
+    body = {"model": model.name, "messages": messages, "stream": True, "tools": TOOLS,
+            "tool_choice": "none" if not tools and model.can_refuse_tools else "auto"} | model.options
+    check = "Check the key you added." if model.visitor else "Check APG_LLM_KEY in .env."
     calls: list[dict] = []
-    async with client.stream("POST", os.environ["APG_LLM_URL"], headers=headers, json=body) as response:
+    async with client.stream("POST", model.url, headers=headers, json=body) as response:
         if response.status_code != 200:
             if response.status_code == 429 and b"insufficient_quota" in await response.aread():
                 raise ChatError("The AI account has no credit left. Add credit with your AI provider, then try again.")
-            raise ChatError({400: "The AI service rejected the request. Check the model name and key in .env.",
-                             401: "The AI service rejected the key. Check APG_LLM_KEY in .env.",
-                             403: "The AI service rejected the key. Check APG_LLM_KEY in .env.",
-                             404: "The AI model was not found. Check APG_LLM_MODEL in .env.",
+            raise ChatError({400: "The AI service rejected the request. " + ("Check your key, or choose another model." if model.visitor else "Check the model name and key in .env."),
+                             401: "The AI service rejected the key. " + check,
+                             403: "The AI service rejected the key. " + check,
+                             404: "The AI model was not found. " + ("Your key may not have access to it. Choose another model." if model.visitor else "Check APG_LLM_MODEL in .env."),
                              429: "The AI service's usage limit was reached. Wait a minute, then try again."}.get(
                                  response.status_code, f"The AI service is unavailable (HTTP {response.status_code}). Try again shortly."))
         async for line in response.aiter_lines():
@@ -204,8 +218,10 @@ def unread(text: str, looked_up: set[tuple[str, str]]) -> list[str]:
     return sorted({CARD_SOURCES[card] for card, run_id in cards if (CARD_SOURCES[card], run_id) not in looked_up})
 
 
-async def converse(chat: Chat, history: Callable, client: httpx.AsyncClient | None = None) -> AsyncIterator[dict]:
-    if not configured():
+async def converse(chat: Chat, history: Callable, client: httpx.AsyncClient | None = None,
+                   model: Model | None = None) -> AsyncIterator[dict]:
+    model = model or configured()
+    if not model:
         yield {"type": "error", "message": "Chat is not set up yet. Add the APG_LLM settings to .env."}
         return
     messages = [{"role": "system", "content": PROMPT.read_text(encoding="utf-8")},
@@ -218,7 +234,7 @@ async def converse(chat: Chat, history: Callable, client: httpx.AsyncClient | No
         async with asyncio.timeout(TIME_LIMIT):
             for step in range(MAX_STEPS + 1):
                 text, calls = "", []
-                async for kind, value in complete(client, messages, tools=step < MAX_STEPS):
+                async for kind, value in complete(client, model, messages, tools=step < MAX_STEPS):
                     if kind == "text":
                         text += value
                         yield {"type": "text", "text": value}
@@ -238,7 +254,8 @@ async def converse(chat: Chat, history: Callable, client: httpx.AsyncClient | No
                 if text:
                     # Notes written before a tool call are not part of the answer.
                     yield {"type": "reset"}
-                messages.append({"role": "assistant", "content": text or None, "tool_calls": calls})
+                messages.append({"role": "assistant", "content": text or None, "tool_calls": calls} if text or model.can_refuse_tools
+                                else {"role": "assistant", "content": "", "tool_calls": calls})
                 for number, call in enumerate(calls):
                     key, name = f"{step}-{number}", call["function"]["name"]
                     yield {"type": "tool", "id": key, "name": name[:40], "status": "running"}

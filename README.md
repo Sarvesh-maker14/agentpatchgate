@@ -10,6 +10,15 @@ AgentPatchGate checks whether an npm security patch preserves an AI assistant’
 
 **[Open the live app](https://patchgate-control-caksb.sprites.app)**. It runs on a Fly.io Sprite. Select **Test pull request 1** or **Test pull request 2** to run a check in a new, temporary Sprite. No account is needed. One test runs at a time, with 5 a day and 20 in total.
 
+Select **Add your key** to do more with your own accounts:
+
+| Your key | What it adds |
+| --- | --- |
+| Google Gemini, OpenAI or Anthropic Claude | Chat about the results |
+| Fly.io token | Scan a public GitHub repository, or test an upgrade or pull request in it |
+
+Your key passes through the app's server to reach the service you chose. It is used only for your requests and is never saved. Reloading the page removes it. Results from your own repository are not listed publicly or written to disk, and are deleted an hour after the test ends. The rules are in [`backend/app/public.py`](backend/app/public.py). For Fly.io, use a one-hour token limited to temporary Sprites. The page shows the command.
+
 If the live app is unavailable, a [static copy](https://sarvesh-maker14.github.io/agentpatchgate/) shows the saved results of both pull requests.
 
 ## Run locally

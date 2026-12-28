@@ -6,10 +6,11 @@ import AITaskList, { type AITask } from './components/smoothui/ai-task-list'
 import { Button } from './components/button'
 import { buildLibrary } from './chat-schema'
 import { Decision, Issues, checkSummary } from './workspace'
+import { keyHeaders } from './keys'
 import { alias, api, label, repoLabel, type Run } from './types'
 
 export type ChatHost = {
-  runs: Run[]; sprite: boolean; create: (data: object) => Promise<Run>; open: (run: Run) => void
+  runs: Run[]; sprite: boolean; hosted?: boolean; needFly?: () => void; create: (data: object) => Promise<Run>; open: (run: Run) => void
   applyPolicy: (policy: string) => void; ask: (question: string) => void
 }
 export const ChatContext = createContext<ChatHost | null>(null)
@@ -120,7 +121,7 @@ export const library = buildLibrary({
       if (streaming) return
       if (actions.length !== expected.length) { setState('invalid'); setError('Every action needs one expected decision.'); return }
       let current = true
-      api('policy', { policy: yaml }).then(() => current && setState('valid'), e => { if (current) { setState('invalid'); setError(e.message) } })
+      api('policy', { policy: yaml }, keyHeaders('ai')).then(() => current && setState('valid'), e => { if (current) { setState('invalid'); setError(e.message) } })
       return () => { current = false }
     }, [yaml, streaming])
     return <div className="chat-card"><div className="chat-card-head"><strong>Policy draft</strong><small>Not applied until you choose</small></div>
@@ -131,7 +132,7 @@ export const library = buildLibrary({
       <p role="status" className={state === 'invalid' ? 'red' : ''}>{state === 'applied' ? 'Applied to new runs in this session.' : state === 'discarded' ? 'Discarded.' : state === 'invalid' ? 'This draft can’t be applied. ' + error : ''}</p></div>
   },
   SuggestedRun: ({ props }) => {
-    const { create, runs, sprite } = useHost()
+    const { create, runs, sprite, hosted, needFly } = useHost()
     const streaming = useIsStreaming()
     const [id, setId] = useState('')
     const [error, setError] = useState('')
@@ -140,9 +141,11 @@ export const library = buildLibrary({
     if (streaming) return null
     if (run) return <Progress run={run} />
     if (!demo && !/^[\w-]{1,39}\/[\w.-]{1,100}$/.test(props.repo || '')) return <div className="chat-card"><p>That isn’t a GitHub owner/repository name, so it can’t be scanned.</p></div>
+    if (hosted && demo) return <div className="chat-card"><p>The bundled demo runs only on your own computer. Here, use the two test pull requests on Overview.</p></div>
+    if (hosted && !sprite) return <div className="chat-card"><p>Scanning {props.repo} needs a Fly.io token from your account.</p><div className="actions"><Button onClick={needFly}>Add a Fly.io token</Button></div></div>
     if (!demo && !sprite) return <div className="chat-card"><p className="amber">Scanning GitHub repositories needs Fly.io Sprites. Set them up in .env first.</p></div>
     return <><AIApproval key={error} question={demo ? 'Run the bundled demo?' : `Scan ${props.repo}?`}
-      options={[{ id: 'start', label: demo ? 'Run demo' : 'Start scan', detail: demo ? 'Runs on this computer' : 'Uses a little Fly.io credit' }, { id: 'cancel', label: 'Not now' }]}
+      options={[{ id: 'start', label: demo ? 'Run demo' : 'Start scan', detail: demo ? 'Runs on this computer' : hosted ? 'Uses a little of your Fly.io credit' : 'Uses a little Fly.io credit' }, { id: 'cancel', label: 'Not now' }]}
       onDecide={option => {
         if (option.id !== 'start') return
         create(demo ? {} : { repo: props.repo, mode: 'sprite', scan_only: true }).then(r => setId(r.id), e => setError(e.message))

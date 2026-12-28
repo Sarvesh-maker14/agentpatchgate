@@ -275,3 +275,33 @@ dialog .tick { display: flex; align-items: flex-start; gap: 9px; font-weight: 45
   .center [data-slot="tabs-tab"] { font-size: 11.5px; padding-inline: 5px }
   .issues li { grid-template-columns: 54px minmax(0, 1fr) }
 }
+.keys h2:focus { outline: none }
+.keys > div:last-child { margin-top: 10px }
+.keys h3 { margin: 20px 0 8px; font-size: 13px }
+.keys ul { display: grid; gap: 8px }
+.keys li { display: flex; gap: 8px }
+.key-row, .key-card { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; text-align: left; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised) }
+.key-row:hover { border-color: var(--accent) }
+.key-row > span:not(.key-logo), .key-card > span:not(.key-logo) { flex: 1; min-width: 0 }
+.keys strong { display: block; font-weight: 580; font-size: 13.5px }
+.keys small { display: block; margin-top: 2px }
+.key-logo { width: 34px; height: 34px; flex-shrink: 0; display: grid; place-items: center; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--accent) }
+.key-card { margin-top: 6px }
+.key-card button, .key-field a { color: var(--accent); font-size: 12.5px; font-weight: 550 }
+.key-card button:hover, .key-field a:hover, .key-note a { text-decoration: underline }
+.key-remove { width: 42px; flex-shrink: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; color: var(--muted) }
+.key-remove:hover { color: var(--red); border-color: var(--red) }
+.key-label { font-size: 13px; font-weight: 540 }
+.key-field > div { display: flex; justify-content: space-between; margin-bottom: 6px }
+.key-field input { width: 100% }
+.key-field input[aria-invalid="true"] { border-color: var(--red) }
+.keys p { margin: 0 }
+.keys ul + .key-note { margin-top: 16px }
+.keys .key-note { font-size: 12px }
+.keys p code { font-family: var(--mono); font-size: 12px }
+.key-command { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg) }
+.key-command code { flex: 1; min-width: 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.6; overflow-wrap: anywhere }
+.key-actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px }
+.key-card + .amber, .key-card + .key-actions, .amber + .key-actions { margin-top: 16px }
+.spin { animation: spin 1s linear infinite }
+@media (max-width: 1200px) { .key-button-text { display: none } }

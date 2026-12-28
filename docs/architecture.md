@@ -22,7 +22,7 @@ flowchart LR
     Chat <-->|Questions, trimmed results, answers| LLM
 ```
 
-On the hosted copy, the controller and the control Sprite are the same machine, so it calls the connector directly. Workers stay separate.
+On the hosted copy, the controller and the control Sprite are the same machine, so it calls the connector directly. Workers stay separate. A visitor can add their own AI key for Chat, or a Fly.io token that creates workers in their account. Those runs are held in memory and never reach SQLite.
 
 The controller owns policy definitions, scans, version selection, comparisons and release decisions. The worker receives the project, bounded commands and a small MCP adapter. A clean checkpoint precedes baseline script execution. Each candidate restores that checkpoint and verifies the original files before changing the manifest or checking out a PR. The controller compares dependency paths, advisory identifiers, tool schemas, declared permissions and simulated effects. It stores the patch and every stage’s evidence outside the worker.
 

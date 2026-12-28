@@ -8,6 +8,7 @@ import AIPromptInput from './components/smoothui/ai-prompt-input'
 import AISuggestions from './components/smoothui/ai-suggestions'
 import AIToolCall from './components/smoothui/ai-tool-call'
 import { Button } from './components/button'
+import { keyHeaders } from './keys'
 import { ChatContext, library, type ChatHost } from './chat-library'
 import './chat.css'
 
@@ -32,7 +33,7 @@ function Answer({ message }: { message: Message }) {
   return <div className="chat-cards"><Renderer response={message.content} library={library} isStreaming={!!message.streaming} /></div>
 }
 
-export function Chat({ host, configured, draft, setDraft }: { host: Omit<ChatHost, 'ask'>; configured: boolean; draft: string; setDraft: (value: string) => void }) {
+export function Chat({ host, configured, draft, setDraft, addKey }: { host: Omit<ChatHost, 'ask'>; configured: boolean; draft: string; setDraft: (value: string) => void; addKey?: () => void }) {
   const [messages, setMessages] = useState<Message[]>([])
   const request = useRef<AbortController>(undefined)
   const box = useRef<HTMLDivElement>(null)
@@ -52,9 +53,9 @@ export function Chat({ host, configured, draft, setDraft }: { host: Omit<ChatHos
     const past = history.filter(m => m.content && !m.error).slice(-20).map(({ role, content }) => ({ role, content: content.slice(0, 8000) }))
     const controller = request.current = new AbortController()
     try {
-      const response = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-        body: JSON.stringify({ messages: [...past, { role: 'user', content: question }] }) })
-      if (!response.ok || !response.body) throw new Error('The chat request was not accepted.')
+      const response = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...keyHeaders('ai') }, signal: controller.signal,
+        body: JSON.stringify({ messages: [...past, { role: 'user', content: question }], runs: host.runs.filter(r => r.private).slice(0, 10).map(r => r.id) }) })
+      if (!response.ok || !response.body) throw new Error(response.status === 401 ? 'Add your AI key again.' : 'The chat request was not accepted.')
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
       let buffer = '', finished = false
       for (;;) {
@@ -74,13 +75,16 @@ export function Chat({ host, configured, draft, setDraft }: { host: Omit<ChatHos
       if (!finished) throw new Error('The connection ended early. Try again.')
     } catch (error) {
       const stopped = controller.signal.aborted
-      update(() => ({ content: '', error: stopped ? 'Stopped.' : error instanceof TypeError ? 'The backend is unavailable. Start it and try again.' : String((error as Error).message) }))
+      update(() => ({ content: '', error: stopped ? 'Stopped.' : error instanceof TypeError ? addKey ? 'The app could not be reached. Try again.' : 'The backend is unavailable. Start it and try again.' : String((error as Error).message) }))
     } finally {
       update(m => ({ streaming: false, tools: m.tools.map(t => t.status === 'running' ? { ...t, status: 'error' } : t) }))
     }
   }
   const retry = (index: number) => send(messages[index - 1].content, messages.slice(0, index - 1))
 
+  if (!configured && addKey) return <div className="chat-setup"><h1>Chat uses your own AI key</h1>
+    <p>Ask about the results in plain language. Choose Google Gemini, OpenAI or Anthropic Claude. Everything else here works without a key.</p>
+    <div className="actions"><Button className="primary" onClick={addKey}>Add your AI key</Button></div></div>
   if (!configured) return <div className="chat-setup"><h1>Chat is not set up yet</h1>
     <p>Chat uses an AI model to explain your results. Everything else in AgentPatchGate works without it.</p>
     <ol><li>Create an API key with your AI provider.</li><li>Copy <code>.env.example</code> to <code>.env</code>. Keep the key only in <code>.env</code>.</li>

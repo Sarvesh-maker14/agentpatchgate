@@ -19,10 +19,11 @@ export type Candidate = Evidence & {
   permission_diff?: { name: string; before: unknown; after: unknown }[]
   changes?: { path: string; before: string; after: string }[]
 }
-export type Hosted = { repo: string; prs: number[]; paused: string }
+export type Provider = { id: string; name: string; key_url: string; models: { id: string; name: string }[] }
+export type Hosted = { repo: string; prs: number[]; paused: string; providers: Provider[] }
 export type Settings = { policy: string; sprite: boolean; chat: boolean; public?: Hosted }
 export type Run = {
-  id: string; started: string; status: string; decision?: string; analysis?: string; error?: string
+  id: string; started: string; status: string; private?: boolean; decision?: string; analysis?: string; error?: string
   worker?: string; policy_hash: string; selected?: Finding
   request: { checks?: boolean; scan_only?: boolean; repo: string; mode: string; pr?: number; policy: string; entry?: string }
   github?: { base?: string; head?: string }
@@ -39,8 +40,8 @@ export const date = (value: string) => new Date(value).toLocaleString(undefined,
 export const saved = import.meta.env.MODE === 'landing'
 export const apiUrl = (path: string) => (saved ? '../api/' : '/api/') + path
 
-export async function api<T>(path: string, body?: object): Promise<T> {
-  const response = await fetch(apiUrl(path) + (saved ? '.json' : ''), body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined)
+export async function api<T>(path: string, body?: object, headers?: Record<string, string>): Promise<T> {
+  const response = await fetch(apiUrl(path) + (saved ? '.json' : ''), body ? { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) } : undefined)
   if (!response.ok) {
     const detail = (await response.json().catch(() => ({}))).detail
     throw new Error(typeof detail === 'string' ? detail : detail?.[0]?.msg || 'Request failed')

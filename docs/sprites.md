@@ -37,7 +37,19 @@ python scripts/deploy_sprite.py            # install or update
 python scripts/deploy_sprite.py --public   # also open the web address to everyone
 ```
 
-The script uploads the build, installs the Python packages and OSV-Scanner 2.8.1 (checked by SHA-256), and starts the app as the Sprite's `http` service. `APG_PUBLIC` holds the web address and turns on the rules in `backend/app/public.py`. The server then accepts only the two test pull requests with the default policy, one at a time, 5 a day and 20 in total. Chat, policy changes, cancellation and every other repository are refused.
+The script uploads the build, installs the Python packages and OSV-Scanner 2.8.1 (checked by SHA-256), and starts the app as the Sprite's `http` service. `APG_PUBLIC` holds the web address and turns on the rules in `backend/app/public.py`. The server then accepts only the two test pull requests with the default policy, one at a time, 5 a day and 20 in total. Everything else needs a visitor's own key.
+
+### Visitors' keys
+
+| Topic | How it works |
+| --- | --- |
+| Where a key goes | From the page's memory to the server in a request header, then to a fixed address in `PROVIDERS` or to Fly.io. A visitor cannot supply an address. |
+| What is kept | Nothing. Keys are not written to the database, logs, reports or browser storage, and are redacted from command output. |
+| Visitor runs | Use only the visitor's Fly.io token, and never fall back to the owner's. They stay in memory, are reachable only by their random ID, and are deleted an hour after they end. |
+| GitHub | Visitor runs read commits from GitHub's public API. The owner's connector is not used. GitHub limits these lookups by address, so many visitors at once may have to wait. |
+| Limits | Three visitor tests at once, 15 minutes each |
+
+Keys were checked against all three AI services with made-up values, which each refused. Chat was tested with a real Gemini key. OpenAI and Anthropic have been tested only with a simulated service, so full answers with a real key are unconfirmed.
 
 The token in your `.env` never leaves your computer. The script gives the Sprite its own token, which works only on Sprites named `apg-*`, can create 20 at most, and expires on January 15, 2027. Fly.io counts every attempt, so the hosted app does not retry. The control Sprite also gets a $0.40 monthly spend limit. If Fly.io refuses a new worker, the page shows a note in place of the test buttons, and saved results still work.
 

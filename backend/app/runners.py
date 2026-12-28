@@ -153,6 +153,8 @@ class SpriteRunner:
                 await self.api.operation("sprites", {"name": self.name})
                 break
             except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 401:
+                    raise WorkerRefused("Fly.io did not accept the token. It may have expired") from exc
                 if exc.response.status_code == 403:
                     raise WorkerRefused("Fly.io refused another Sprite (HTTP 403). The token does not allow it") from exc
                 if exc.response.status_code != 402:

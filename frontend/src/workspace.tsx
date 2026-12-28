@@ -5,6 +5,7 @@ import { Activity, ArrowRight, Check, ChevronDown, ExternalLink, GitBranch, Shie
 import { TabsRoot, TabsList, TabsTab, TabsIndicator, TabsPanel } from './components/tabs'
 import { Button } from './components/button'
 import { RunSteps } from './steps'
+import { keyHeaders } from './keys'
 import { api, apiUrl, alias, date, label, repoLabel, type Candidate, type CheckResult, type Evidence, type Finding, type Run, type Scan } from './types'
 
 const PatchBars = lazy(() => import('./charts').then(m => ({ default: m.PatchBars })))
@@ -232,7 +233,7 @@ export function Governance({ policy, apply, run, index }: { policy: string; appl
   const candidate = run?.candidates[index]
   async function validate() {
     try {
-      const result = await api<{ rules: number }>('policy', { policy: value })
+      const result = await api<{ rules: number }>('policy', { policy: value }, keyHeaders('fly'))
       apply?.(value)
       setMessage(result.rules + ' rules validated and applied to new runs in this session.')
     } catch (error) { setMessage(String(error)) }
@@ -241,7 +242,7 @@ export function Governance({ policy, apply, run, index }: { policy: string; appl
     <div className="studio">
       <section className="panel side"><h3>Policy definition</h3>
         <textarea aria-label="YAML policy" value={value} spellCheck={false} readOnly={!apply} onChange={e => { setValue(e.target.value); setMessage('') }} />
-        {apply ? <Button className="primary" onClick={validate}>Validate and apply</Button> : <p>This is the policy used for the test pull requests.</p>}<p role="status">{message}</p>
+        {apply ? <Button className="primary" onClick={validate}>Validate and apply</Button> : <p>This is the policy used for the test pull requests. Add a Fly.io token to change it for your own tests.</p>}<p role="status">{message}</p>
       </section>
       <section className="panel side"><h3>Observed behavior</h3>
         {run ? <><p>{repoLabel(run)} · {candidate ? label(candidate) : 'Baseline'}</p><small className="mono">Policy {run.policy_hash.slice(0, 16)}</small>

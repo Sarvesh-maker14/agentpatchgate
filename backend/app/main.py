@@ -32,11 +32,16 @@ def now():
 
 
 def save(report: dict):
+    if report.get("private"):
+        public.private[report["id"]] = report
+        return
     with closing(sqlite3.connect(DB)) as conn, conn:
         conn.execute("INSERT OR REPLACE INTO runs VALUES (?, ?, ?)", (report["id"], report["started"], json.dumps(report)))
 
 
 def get(run_id: str):
+    if run_id in public.private:
+        return public.private[run_id]
     with closing(sqlite3.connect(DB)) as conn:
         row = conn.execute("SELECT report FROM runs WHERE id=?", (run_id,)).fetchone()
     if not row:
@@ -87,9 +92,10 @@ async def protect_local_api(request: HTTPRequest, call_next):
     return response
 
 
-def local_only():
-    if public.origin():
-        raise HTTPException(403, "This is not available on the hosted copy")
+def visitor_only(request: HTTPRequest):
+    """On the hosted copy, some features need the visitor's own key."""
+    if public.origin() and not (public.secret(request, public.FLY_TOKEN) or public.secret(request, public.AI_KEY)):
+        raise HTTPException(401, "Add your own key to use this")
 
 
 class Definition(BaseModel):
@@ -112,25 +118,36 @@ def settings():
         return public.settings(history())
     return {"policy": DEFAULT_POLICY.read_text(encoding="utf-8"),
             "sprite": bool(os.getenv("SPRITES_TOKEN") and os.getenv("SPRITES_CONNECTOR_SPRITE")),
-            "chat": configured()}
+            "chat": bool(configured())}
 
 
 @app.post("/api/policy")
-def check_policy(body: Definition):
-    local_only()
+def check_policy(body: Definition, request: HTTPRequest):
+    visitor_only(request)
     policy = validate(body.policy)
     return {"hash": fingerprint(policy), "rules": len(policy.policies)}
 
 
 @app.post("/api/chat")
-def chat(body: Chat):
-    local_only()
+def chat(body: Chat, request: HTTPRequest):
+    model = public.visitor_model(request) if public.origin() else None
+
+    def visible():
+        own = [public.private[i] for i in body.runs if i in public.private] if model else []
+        return sorted(own + list_runs(), key=lambda r: r["started"], reverse=True)
 
     async def stream():
-        async for event in converse(body, history):
+        async for event in converse(body, visible, model=model):
             yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/keys/check")
+async def check_key(request: HTTPRequest):
+    if not public.origin():
+        raise HTTPException(404)
+    return await public.check_key(request)
 
 
 @app.get("/api/runs")
@@ -144,11 +161,11 @@ def read_run(run_id: str):
     return get(run_id)
 
 
-async def execute(report: dict, policy):
+async def execute(report: dict, policy, visitor_token: str = ""):
     def publish(stage: str, message: str):
         message = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", message)
-        for key in ("SPRITES_TOKEN", "APG_LLM_KEY"):
-            if secret := os.getenv(key):
+        for secret in (os.getenv("SPRITES_TOKEN"), os.getenv("APG_LLM_KEY"), visitor_token):
+            if secret:
                 message = message.replace(secret, "[redacted]")
         if len(report["events"]) >= 1000 and stage != "Finished":
             raise EvidenceUnavailable("Execution log exceeded the evidence limit")
@@ -156,12 +173,14 @@ async def execute(report: dict, policy):
         save(report)
 
     try:
-        investigation = Investigation(report, policy, publish)
+        investigation = Investigation(report, policy, publish, visitor_token)
         if public.origin():
             await public.keep_awake(True)
         async with asyncio.timeout(public.RUN_SECONDS if public.origin() else None):
             await investigation.run()
-        if investigation.sbom:
+        if investigation.sbom and report.get("private"):
+            public.sboms[report["id"]] = investigation.sbom
+        elif investigation.sbom:
             with closing(sqlite3.connect(DB)) as conn, conn:
                 conn.execute("INSERT OR REPLACE INTO sboms VALUES (?, ?)", (report["id"], investigation.sbom))
         report["status"] = "scanned" if report["request"]["scan_only"] else "complete"
@@ -190,30 +209,37 @@ async def execute(report: dict, policy):
         report["finished"] = now()
         publish("Finished", report.get("error", report.get("decision") or "Discovery complete"))
         jobs.pop(report["id"], None)
+        if report.get("private"):
+            public.forget_later(report["id"])
         if public.origin() and not jobs:
             await public.keep_awake(False)
 
 
 @app.post("/api/runs", status_code=202)
-async def create_run(request: Request):
+async def create_run(request: Request, http: HTTPRequest):
     policy = validate(request.policy)
-    if public.origin():
+    hosted = bool(public.origin())
+    token = public.secret(http, public.FLY_TOKEN) if hosted else ""
+    if token:
+        public.authorize_visitor(request)
+    elif hosted:
         public.authorize(request, history())
-    if len(jobs) >= 3:
+    elif len(jobs) >= 3:
         raise HTTPException(429, "Three investigations are already running")
     run_id = uuid.uuid4().hex
     report = dict(id=run_id, request=request.model_dump(), policy_hash=fingerprint(policy),
                   started=now(), status="running", baseline={}, candidates=[], events=[])
-    if public.origin():
-        report["free"] = True
+    if hosted:
+        report["private" if token else "free"] = True
     save(report)
-    jobs[run_id] = asyncio.create_task(execute(report, policy))
+    jobs[run_id] = asyncio.create_task(execute(report, policy, token))
     return report
 
 
 @app.post("/api/runs/{run_id}/cancel")
 async def cancel(run_id: str):
-    local_only()
+    if public.origin() and run_id not in public.private:
+        raise HTTPException(403, "Only your own runs can be cancelled")
     if run_id not in jobs:
         raise HTTPException(409, "Investigation is no longer running")
     jobs[run_id].cancel()
@@ -279,7 +305,7 @@ def markdown(report: dict):
 @app.get("/api/runs/{run_id}/sbom.json")
 def download_sbom(run_id: str):
     with closing(sqlite3.connect(DB)) as conn:
-        row = conn.execute("SELECT content FROM sboms WHERE id=?", (run_id,)).fetchone()
+        row = (public.sboms[run_id],) if run_id in public.sboms else conn.execute("SELECT content FROM sboms WHERE id=?", (run_id,)).fetchone()
     if not row:
         raise HTTPException(404, "No SBOM is available for this investigation")
     return Response(row[0], media_type="application/vnd.cyclonedx+json",
